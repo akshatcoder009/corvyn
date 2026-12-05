@@ -4,6 +4,21 @@ All notable milestones and builds for **Corvyn** (`com.kio.corvyn`) are recorded
 
 ---
 
+## [1.2.1] — 2026-12-06
+
+### Amarok-Matched Icon Hide vs Calendar Disguise Mutual Exclusion & Dialer Fix
+1. **Mutually Exclusive `Hide launcher icon` vs `App disguise (Calendar)` (`LauncherIconController.kt`, `CorvynPrefs.kt`, `SettingsScreen.kt`):**
+   - **Found:** Keeping `Hide launcher icon` and `App disguise (Calendar)` toggleable simultaneously caused `LauncherIconController` to override `Hide launcher icon` with `.launcher.calendar` on Android 10+, preventing the launcher icon from actually hiding and causing mode interference.
+   - **Fixed (matching Amarok's `PrivacyCategory` & `LauncherIconController`):** `Hide launcher icon` and `App disguise (Calendar)` are now strictly mutually exclusive:
+     - Enabling **Hide launcher icon** turns OFF and disables **App disguise (Calendar)**, disables both `.launcher.default` and `.launcher.calendar` (`IconMode.HIDDEN`), and shows a 5-second countdown confirmation dialog highlighting the secret dialer code **`*#*#267896#*#*`** (`267896` = `corvyn` on T9 keypad) with one-tap copy, Quick Tile, and Quick Open widget access.
+     - Enabling **App disguise (Calendar)** turns OFF and disables **Hide launcher icon**, enables `.launcher.calendar` (`IconMode.CALENDAR`), and immediately arms Calendar Disguise.
+     - Legacy dual-enabled preferences from older builds are automatically sanitized on startup.
+2. **Dialer & Key Mapping Polish (`DialerReceiver.kt`, `CorvynKeyAccessibilityService.kt`):**
+   - Hardened `DialerReceiver` to validate `android.provider.Telephony.SECRET_CODE`, clear any pending background lock suppression, and always arm `lockAndDisguise()` before starting `MainActivity`.
+   - Overrode `CorvynKeyAccessibilityService.onUnbind()` so toggling the Accessibility service off updates live status immediately.
+
+---
+
 ## [1.2.0] — 2026-12-06
 
 ### Stealth, Calendar Disguise, Quick Tile & Recents Bug Fixes

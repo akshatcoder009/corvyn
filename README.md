@@ -3,9 +3,9 @@
 A minimal, Niagara Launcher-inspired Android **File Vault** crafted by **kio** with **Kotlin**, **Jetpack Compose**, **Material Design 3**, global **Volume Key Mapping**, and real-time automatic folder protection.
 
 - **Package ID:** `com.kio.corvyn`
-- **Version:** `1.2.0` (`versionCode = 3`)
+- **Version:** `1.2.1` (`versionCode = 4`)
 - **Min / Compile / Target SDK:** `26` / `34` / `34`
-- **Prebuilt APK:** [`release/Corvyn.apk`](release/Corvyn.apk) (`1.93 MB`, R8 Full Mode minified, `en`-only resources, debug-signed for direct ADB / sideload install)
+- **Prebuilt APK:** [`release/Corvyn.apk`](release/Corvyn.apk) (R8 Full Mode minified, `en`-only resources, debug-signed for direct ADB / sideload install)
 
 ---
 
@@ -32,12 +32,12 @@ A minimal, Niagara Launcher-inspired Android **File Vault** crafted by **kio** w
 
 ### 4. Security, Stealth & Easy No-Dial Access
 - **App Lock:** PBKDF2-HMAC-SHA256 password stored in `EncryptedSharedPreferences` (`AES256_GCM`) + `BiometricPrompt` fingerprint/face unlock.
-- **Calendar Disguise:** Disguises both the launcher icon and entry screen as a working Material 3 Calendar. Exit anytime by **long-pressing the Year number** or **tapping it 5 times**.
-- **Hide Launcher Icon (Easy Access Without Dialing):**
+- **Calendar Disguise:** Disguises both the launcher icon and entry screen as a working Material 3 Calendar (mutually exclusive with *Hide launcher icon* so the two modes never interfere). Exit anytime by **long-pressing the Year number** or **tapping it 5 times**.
+- **Hide Launcher Icon (Dialer + No-Dial Access):** Completely hides Corvyn's launcher icon (mutually exclusive with *Calendar Disguise*). Re-open anytime via:
+  - Secret dialer code **`*#*#267896#*#*`** (`267896` spells `corvyn` on T9 keypad)
   - One-tap **"Open Corvyn"** Quick Settings tile (can be pinned directly from Settings on Android 13+)
   - Long-press the **Corvyn** Hide/Unhide Quick Settings tile
   - **1×1 "Corvyn Quick Open"** home screen widget
-  - Secret dialer backup `*#*#267896#*#*`
 - **Quick Hide & Automation:** Persistent Quick Hide notification, Auto-Hide on screen off (`0–60 min`), Force Unhide (5-second safety countdown), Block Screenshots (`FLAG_SECURE`), Hide from Recents, Home Toggle Widget, and `com.kio.corvyn.HIDE` / `UNHIDE` / `TOGGLE` broadcast intents.
 
 ---

@@ -109,6 +109,7 @@ import com.kio.corvyn.service.OpenCorvynQSTileService
 import com.kio.corvyn.ui.components.CorvynBouncyIconButton
 import com.kio.corvyn.ui.components.CorvynBouncySwitch
 import com.kio.corvyn.ui.components.CorvynMinimalLogo
+import com.kio.corvyn.util.LauncherIconController
 import com.kio.corvyn.ui.theme.CorvynMotion
 import com.kio.corvyn.ui.theme.LocalReducedMotion
 import com.kio.corvyn.ui.theme.cascadeItem
@@ -382,13 +383,24 @@ fun SettingsScreen(
                     SettingsSwitchRow(
                         icon = Icons.Rounded.CalendarMonth,
                         title = "App disguise (Calendar)",
-                        subtitle = "Always open Calendar first. Long-press Year (or tap 5×) to enter.",
+                        subtitle = if (state.hideLauncherIcon) {
+                            "Unavailable while launcher icon is hidden. Turn off Hide icon first."
+                        } else {
+                            "Disguise Corvyn as Calendar. Long-press Year (or tap 5×) to enter."
+                        },
                         checked = state.enableDisguise,
+                        enabled = !state.hideLauncherIcon,
+                        onDisabledClick = {
+                            scope.launch {
+                                snackbarHostState.showSnackbar("Turn off Hide launcher icon first to use Calendar disguise.")
+                            }
+                        },
                         onCheckedChange = { enabled ->
                             if (enabled) {
                                 showDisguiseInfoDialog = true
                             } else {
                                 prefs.setEnableDisguise(false)
+                                LauncherIconController.syncLauncherIcon(context, prefs.current)
                                 onSyncSurfaces()
                             }
                         }
@@ -396,17 +408,24 @@ fun SettingsScreen(
                     SettingsSwitchRow(
                         icon = Icons.Rounded.VisibilityOff,
                         title = "Hide launcher icon",
-                        subtitle = if (state.enableDisguise && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                            "Android 10+ preserves Calendar disguise instead of a system App Info shortcut."
+                        subtitle = if (state.enableDisguise) {
+                            "Unavailable while App disguise is active. Turn off App disguise first."
                         } else {
-                            "Remove icon from app drawer. Access via Quick Settings tile or Quick Open widget."
+                            "Hide Corvyn from launcher. Dial *#*#267896#*#* (corvyn) or use Quick Tile to open."
                         },
                         checked = state.hideLauncherIcon,
+                        enabled = !state.enableDisguise,
+                        onDisabledClick = {
+                            scope.launch {
+                                snackbarHostState.showSnackbar("Turn off App disguise first to hide the launcher icon.")
+                            }
+                        },
                         onCheckedChange = { checked ->
                             if (checked) {
                                 showHideIconDialog = true
                             } else {
                                 prefs.setHideLauncherIcon(false)
+                                LauncherIconController.syncLauncherIcon(context, prefs.current)
                                 onSyncSurfaces()
                             }
                         }
@@ -791,37 +810,55 @@ fun SettingsScreen(
     }
 
     if (showHideIconDialog) {
+        var countdown by remember { mutableIntStateOf(5) }
+        LaunchedEffect(Unit) {
+            while (countdown > 0) {
+                delay(1000)
+                countdown--
+            }
+        }
         AlertDialog(
             onDismissRequest = { showHideIconDialog = false },
             title = { Text("Hide Corvyn icon?") },
             text = {
-                Text(
-                    buildString {
-                        append("Corvyn hides its launcher icon from your app drawer.\n\n")
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                            append("Android 10+ note: Without root, hiding every icon causes Android to show a synthetic \"App Info (Uninstall / Force stop)\" entry in the drawer. Enabling App disguise (Calendar) hides Corvyn cleanly with zero App Info fallback!\n\n")
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "This hides Corvyn from your launcher and disables Calendar disguise so they never conflict.\n\n" +
+                            "To open Corvyn anytime:\n" +
+                            "• Dial *#*#267896#*#* (267896 spells \"corvyn\" on T9 keypad)\n" +
+                            "• Tap \"Open Corvyn\" or long-press \"Corvyn\" in Quick Settings\n" +
+                            "• Or place the 1×1 \"Corvyn Quick Open\" widget"
+                    )
+                    TextButton(
+                        onClick = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cm?.setPrimaryClip(ClipData.newPlainText("Corvyn Dial Code", "*#*#267896#*#*"))
+                            scope.launch { snackbarHostState.showSnackbar("Copied *#*#267896#*#*") }
                         }
-                        append("Quick access anytime:\n• Tap \"Open Corvyn\" / \"Calendar\" in Quick Settings\n• Long-press the Hide/Unhide Quick Tile\n• Or place the 1×1 \"Corvyn Quick Open\" widget")
+                    ) {
+                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Copy *#*#267896#*#*")
                     }
-                )
+                }
             },
             confirmButton = {
                 Row {
                     TextButton(
-                        onClick = {
-                            requestAddOpenCorvynTile()
-                        }
+                        onClick = { requestAddOpenCorvynTile() }
                     ) {
                         Text("Add Quick Tile")
                     }
                     TextButton(
+                        enabled = countdown == 0,
                         onClick = {
                             prefs.setHideLauncherIcon(true)
+                            LauncherIconController.syncLauncherIcon(context, prefs.current)
                             onSyncSurfaces()
                             showHideIconDialog = false
                         }
                     ) {
-                        Text("Hide icon")
+                        Text(if (countdown > 0) "Hide (${countdown}s)" else "Hide icon")
                     }
                 }
             },
@@ -836,12 +873,14 @@ fun SettingsScreen(
             onDismissRequest = { showDisguiseInfoDialog = false },
             title = { Text("Enable Calendar disguise?") },
             text = {
-                Text("Corvyn's icon and launch screen will appear as a Calendar app.\n\nTo return to Corvyn anytime: long-press the Year number (e.g. 2026) at the top-left of the Calendar, or tap it 5 times.")
+                Text("Corvyn's launcher icon and entry screen will appear as a Calendar app (and Hide launcher icon stays off so they never conflict).\n\nTo enter Corvyn anytime: long-press the Year number (e.g. 2026) at the top-left of the Calendar, or tap it 5 times.")
             },
             confirmButton = {
                 TextButton(
                     onClick = {
                         prefs.setEnableDisguise(true)
+                        CorvynApplication.instance.securityManager.lockAndDisguise()
+                        LauncherIconController.syncLauncherIcon(context, prefs.current)
                         onSyncSurfaces()
                         showDisguiseInfoDialog = false
                     }
@@ -1043,14 +1082,17 @@ private fun SettingsSwitchRow(
     title: String,
     subtitle: String,
     checked: Boolean,
+    enabled: Boolean = true,
+    onDisabledClick: (() -> Unit)? = null,
     onCheckedChange: (Boolean) -> Unit
 ) {
     val reducedMotion = LocalReducedMotion.current
     val haptics = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
+    val alpha = if (enabled) 1f else 0.45f
     val iconHop = remember { Animatable(1f) }
     LaunchedEffect(checked) {
-        if (!reducedMotion) {
+        if (!reducedMotion && enabled) {
             iconHop.snapTo(1.16f)
             iconHop.animateTo(1f, CorvynMotion.playfulSpring())
         }
@@ -1059,11 +1101,15 @@ private fun SettingsSwitchRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .niagaraRowTouch(interactionSource, nudgeDp = 5.dp)
+            .niagaraRowTouch(interactionSource, nudgeDp = if (enabled) 5.dp else 0.dp)
             .clickable(
                 interactionSource = interactionSource,
                 indication = androidx.compose.material3.ripple(),
                 onClick = {
+                    if (!enabled) {
+                        onDisabledClick?.invoke()
+                        return@clickable
+                    }
                     if (!reducedMotion) {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     }
@@ -1076,7 +1122,7 @@ private fun SettingsSwitchRow(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurface,
+            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
             modifier = Modifier
                 .size(22.dp)
                 .graphicsLayer {
@@ -1089,18 +1135,21 @@ private fun SettingsSwitchRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha)
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha)
             )
         }
         Spacer(modifier = Modifier.width(12.dp))
         CorvynBouncySwitch(
             checked = checked,
-            onCheckedChange = onCheckedChange
+            enabled = enabled,
+            onCheckedChange = {
+                if (enabled) onCheckedChange(it) else onDisabledClick?.invoke()
+            }
         )
     }
 }

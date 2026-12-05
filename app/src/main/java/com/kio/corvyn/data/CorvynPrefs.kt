@@ -67,6 +67,14 @@ class CorvynPrefs(context: Context) {
         val volUpId = prefs.getString(KEY_VOL_UP_DOUBLE_ACTION, KeyMappingAction.DISABLED.id)
         val volDownId = prefs.getString(KEY_VOL_DOWN_DOUBLE_ACTION, KeyMappingAction.DISABLED.id)
 
+        val hideLauncherIcon = prefs.getBoolean(KEY_HIDE_LAUNCHER_ICON, false)
+        var enableDisguise = prefs.getBoolean(KEY_ENABLE_DISGUISE, false)
+        // Mutual exclusion matching Amarok: Hide Icon and Calendar Disguise never coexist
+        if (hideLauncherIcon && enableDisguise) {
+            enableDisguise = false
+            prefs.edit().putBoolean(KEY_ENABLE_DISGUISE, false).apply()
+        }
+
         return CorvynSettingsState(
             isHidden = prefs.getBoolean(KEY_IS_HIDDEN, false),
             isProcessing = false,
@@ -82,8 +90,8 @@ class CorvynPrefs(context: Context) {
             invertTileColor = prefs.getBoolean(KEY_INVERT_TILE_COLOR, false),
             hasPassword = loadHasPasswordFast(),
             enableBiometricAuth = prefs.getBoolean(KEY_ENABLE_BIOMETRIC, false),
-            enableDisguise = prefs.getBoolean(KEY_ENABLE_DISGUISE, false),
-            hideLauncherIcon = prefs.getBoolean(KEY_HIDE_LAUNCHER_ICON, false),
+            enableDisguise = enableDisguise,
+            hideLauncherIcon = hideLauncherIcon,
             blockScreenshots = prefs.getBoolean(KEY_BLOCK_SCREENSHOTS, false),
             hideFromRecents = prefs.getBoolean(KEY_HIDE_FROM_RECENTS, false),
             themeMode = ThemeMode.entries.find { it.id == themeId } ?: ThemeMode.DARK,
@@ -213,13 +221,29 @@ class CorvynPrefs(context: Context) {
     }
 
     fun setEnableDisguise(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_ENABLE_DISGUISE, enabled).apply()
-        _state.update { it.copy(enableDisguise = enabled) }
+        if (enabled) {
+            prefs.edit()
+                .putBoolean(KEY_ENABLE_DISGUISE, true)
+                .putBoolean(KEY_HIDE_LAUNCHER_ICON, false)
+                .apply()
+            _state.update { it.copy(enableDisguise = true, hideLauncherIcon = false) }
+        } else {
+            prefs.edit().putBoolean(KEY_ENABLE_DISGUISE, false).apply()
+            _state.update { it.copy(enableDisguise = false) }
+        }
     }
 
     fun setHideLauncherIcon(hidden: Boolean) {
-        prefs.edit().putBoolean(KEY_HIDE_LAUNCHER_ICON, hidden).apply()
-        _state.update { it.copy(hideLauncherIcon = hidden) }
+        if (hidden) {
+            prefs.edit()
+                .putBoolean(KEY_HIDE_LAUNCHER_ICON, true)
+                .putBoolean(KEY_ENABLE_DISGUISE, false)
+                .apply()
+            _state.update { it.copy(hideLauncherIcon = true, enableDisguise = false) }
+        } else {
+            prefs.edit().putBoolean(KEY_HIDE_LAUNCHER_ICON, false).apply()
+            _state.update { it.copy(hideLauncherIcon = false) }
+        }
     }
 
     fun setBlockScreenshots(block: Boolean) {

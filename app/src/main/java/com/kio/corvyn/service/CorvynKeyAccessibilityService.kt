@@ -34,6 +34,11 @@ class CorvynKeyAccessibilityService : AccessibilityService() {
         return coordinator.onKeyEvent(event)
     }
 
+    override fun onUnbind(intent: android.content.Intent?): Boolean {
+        _isServiceConnected.value = false
+        return super.onUnbind(intent)
+    }
+
     override fun onDestroy() {
         _isServiceConnected.value = false
         super.onDestroy()
