@@ -88,6 +88,7 @@ import java.util.Locale
 @Composable
 fun HomeScreen(
     state: CorvynSettingsState,
+    introEpoch: Int = 0,
     introHandoffProvider: () -> Float = { 1f },
     homeIntroPlayed: Boolean = true,
     onHomeIntroConsumed: () -> Unit = {},
@@ -110,14 +111,14 @@ fun HomeScreen(
     }
 
     // Play the Apple ladder reveal cleanly once out of the boot hero flight.
-    val shouldAnimateEntrance = remember(homeIntroPlayed, reducedMotion) {
+    val shouldAnimateEntrance = remember(introEpoch, homeIntroPlayed, reducedMotion) {
         !homeIntroPlayed && !reducedMotion
     }
-    val ladderClock = remember(shouldAnimateEntrance) {
+    val ladderClock = remember(introEpoch, shouldAnimateEntrance) {
         Animatable(if (shouldAnimateEntrance) 0f else 900f)
     }
 
-    LaunchedEffect(shouldAnimateEntrance) {
+    LaunchedEffect(introEpoch, shouldAnimateEntrance) {
         if (shouldAnimateEntrance) {
             androidx.compose.runtime.snapshotFlow { introHandoffProvider() }
                 .collect { h ->

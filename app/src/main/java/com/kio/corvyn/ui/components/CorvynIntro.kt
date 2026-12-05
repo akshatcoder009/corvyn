@@ -52,11 +52,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.kio.corvyn.ui.theme.CorvynMotion
 import com.kio.corvyn.ui.theme.LocalDarkTheme
 import com.kio.corvyn.ui.theme.LocalReducedMotion
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 
 private val IntroHeavyOut = CubicBezierEasing(0.14f, 1f, 0.22f, 1f)
 private val IntroSineInOut = CubicBezierEasing(0.37f, 0f, 0.63f, 1f)
@@ -83,28 +83,33 @@ fun CorvynIntroOverlay(
     val lifecycleOwner = LocalLifecycleOwner.current
     val density = LocalDensity.current
 
-    // Single master timeline in milliseconds (0f -> 1420f)
-    val masterMs = remember { mutableFloatStateOf(if (reducedMotion) 1420f else 0f) }
+    // Single master timeline in milliseconds (0f -> 1220f)
+    val masterMs = remember { mutableFloatStateOf(if (reducedMotion) 1220f else 0f) }
 
-    LaunchedEffect(reducedMotion) {
+    LaunchedEffect(reducedMotion, lifecycleOwner) {
         if (reducedMotion) {
             delay(180L)
             onIntroFinished()
             return@LaunchedEffect
         }
 
-        lifecycleOwner.lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
-        withFrameNanos {}
-        withFrameNanos {}
-
-        val startNanos = withFrameNanos { it }
-        while (true) {
-            val now = withFrameNanos { it }
-            val elapsed = ((now - startNanos) / 1_000_000f).coerceIn(0f, 1220f)
-            masterMs.floatValue = elapsed
-            if (elapsed >= 1220f) break
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            if (masterMs.floatValue >= 1220f) {
+                onIntroFinished()
+                return@repeatOnLifecycle
+            }
+            if (masterMs.floatValue == 0f) {
+                withFrameNanos {}
+            }
+            var lastNanos = withFrameNanos { it }
+            while (masterMs.floatValue < 1220f) {
+                val now = withFrameNanos { it }
+                val dtMs = ((now - lastNanos) / 1_000_000f).coerceIn(0f, 50f)
+                lastNanos = now
+                masterMs.floatValue = (masterMs.floatValue + dtMs).coerceAtMost(1220f)
+            }
+            onIntroFinished()
         }
-        onIntroFinished()
     }
 
     val riseDistancePx = with(density) { 20.dp.toPx() }

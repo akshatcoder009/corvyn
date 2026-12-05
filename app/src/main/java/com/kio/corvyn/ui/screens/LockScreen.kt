@@ -70,6 +70,7 @@ import kotlinx.coroutines.withContext
 fun LockScreen(
     biometricEnabled: Boolean,
     allowBiometricPrompt: Boolean = true,
+    introEpoch: Int = 0,
     introHandoffProvider: () -> Float = { 1f },
     onLogoPositioned: (Rect) -> Unit = {},
     onVerifyPassword: (String) -> Boolean,
@@ -84,9 +85,9 @@ fun LockScreen(
     var errorText by remember { mutableStateOf<String?>(null) }
     var isVerifying by remember { mutableStateOf(false) }
     val shakeOffset = remember { Animatable(0f) }
-    val cascadeClock = remember { Animatable(if (reducedMotion) 700f else 0f) }
+    val cascadeClock = remember(introEpoch, reducedMotion) { Animatable(if (reducedMotion) 700f else 0f) }
 
-    LaunchedEffect(reducedMotion) {
+    LaunchedEffect(introEpoch, reducedMotion) {
         if (!reducedMotion) {
             androidx.compose.runtime.snapshotFlow { introHandoffProvider() }
                 .collect { h ->

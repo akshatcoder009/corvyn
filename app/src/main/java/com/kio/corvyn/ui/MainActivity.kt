@@ -19,10 +19,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -44,7 +44,6 @@ import com.kio.corvyn.ui.screens.SettingsScreen
 import com.kio.corvyn.ui.theme.CorvynMotion
 import com.kio.corvyn.ui.theme.CorvynTheme
 import com.kio.corvyn.ui.theme.LocalReducedMotion
-import kotlinx.coroutines.launch
 
 private enum class GateStage {
     DISGUISE,
@@ -97,7 +96,6 @@ class MainActivity : FragmentActivity() {
             ) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val reducedMotion = LocalReducedMotion.current
-                    val scope = rememberCoroutineScope()
 
                     var showBootIntro by remember(bootEpoch) { mutableStateOf(true) }
                     var introFinishing by remember(bootEpoch) { mutableStateOf(false) }
@@ -129,6 +127,7 @@ class MainActivity : FragmentActivity() {
                                         biometricEnabled = state.enableBiometricAuth &&
                                             SecurityManager.isBiometricAvailable(this@MainActivity),
                                         allowBiometricPrompt = !showBootIntro && isActivityForeground,
+                                        introEpoch = bootEpoch,
                                         introHandoffProvider = { if (showBootIntro) introHandoff.value else 1f },
                                         onLogoPositioned = { bounds ->
                                             if (showBootIntro && introHandoff.value < 0.05f) {
@@ -154,6 +153,7 @@ class MainActivity : FragmentActivity() {
                                 GateStage.VAULT -> {
                                     CorvynNavHost(
                                         app = app,
+                                        introEpoch = bootEpoch,
                                         introHandoffProvider = { if (showBootIntro) introHandoff.value else 1f },
                                         homeIntroPlayed = homeIntroPlayed,
                                         onHomeIntroConsumed = { homeIntroPlayed = true },
@@ -168,31 +168,36 @@ class MainActivity : FragmentActivity() {
                             }
                         }
 
+                        LaunchedEffect(bootEpoch, introFinishing) {
+                            if (introFinishing) {
+                                if (reducedMotion) {
+                                    introHandoff.animateTo(1f, tween(90))
+                                } else {
+                                    introHandoff.animateTo(
+                                        targetValue = 1f,
+                                        animationSpec = tween(
+                                            durationMillis = 620,
+                                            easing = CorvynMotion.AppleWeightedOut
+                                        )
+                                    )
+                                }
+                                homeIntroPlayed = true
+                                showBootIntro = false
+                            }
+                        }
+
                         if (stage != GateStage.DISGUISE && showBootIntro) {
-                            CorvynIntroOverlay(
-                                handoffProgressProvider = { introHandoff.value },
-                                targetCrestBoundsProvider = { targetCrestBounds },
-                                onIntroFinished = {
-                                    if (!introFinishing) {
-                                        introFinishing = true
-                                        scope.launch {
-                                            if (reducedMotion) {
-                                                introHandoff.animateTo(1f, tween(90))
-                                            } else {
-                                                introHandoff.animateTo(
-                                                    targetValue = 1f,
-                                                    animationSpec = tween(
-                                                        durationMillis = 620,
-                                                        easing = CorvynMotion.AppleWeightedOut
-                                                    )
-                                                )
-                                            }
-                                            homeIntroPlayed = true
-                                            showBootIntro = false
+                            key(bootEpoch) {
+                                CorvynIntroOverlay(
+                                    handoffProgressProvider = { introHandoff.value },
+                                    targetCrestBoundsProvider = { targetCrestBounds },
+                                    onIntroFinished = {
+                                        if (!introFinishing) {
+                                            introFinishing = true
                                         }
                                     }
-                                }
-                            )
+                                )
+                            }
                         }
                     }
                 }
@@ -313,6 +318,7 @@ class MainActivity : FragmentActivity() {
 @androidx.compose.runtime.Composable
 private fun CorvynNavHost(
     app: CorvynApplication,
+    introEpoch: Int,
     introHandoffProvider: () -> Float,
     homeIntroPlayed: Boolean,
     onHomeIntroConsumed: () -> Unit,
@@ -334,6 +340,7 @@ private fun CorvynNavHost(
         composable(Routes.HOME) {
             HomeScreen(
                 state = state,
+                introEpoch = introEpoch,
                 introHandoffProvider = introHandoffProvider,
                 homeIntroPlayed = homeIntroPlayed,
                 onHomeIntroConsumed = onHomeIntroConsumed,

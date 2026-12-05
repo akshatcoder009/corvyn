@@ -11,8 +11,9 @@ All notable milestones and builds for **Corvyn** (`com.kio.corvyn`) are recorded
   - Removed the `Hide launcher icon` option and `IconMode.HIDDEN` completely so Android 10+ never synthesizes a `"Corvyn" -> App info` fallback icon in the app drawer.
   - `LauncherIconController` now switches cleanly between `IconMode.CORVYN` (`.launcher.default`) and `IconMode.CALENDAR` (`.launcher.calendar`), and `CorvynPrefs.loadState()` automatically removes any legacy `hideLauncherIcon` preference on upgrade.
   - Quick Settings tiles (`Open Corvyn` / `Calendar` and `Corvyn`), the 1×1 Quick Open widget, and the secret dialer code (`*#*#267896#*#*`) remain available for fast access.
-- **Fixed Background Biometric Prompt & Accidental Volume Roll Pop-Ups (`MainActivity.kt`, `KeyMappingDetector.kt`):**
+- **Fixed Background Biometric Prompt, Accidental Volume Roll Pop-Ups & Boot Intro Freeze (`MainActivity.kt`, `CorvynIntro.kt`, `LockScreen.kt`, `HomeScreen.kt`, `KeyMappingDetector.kt`):**
   - Added `isActivityForeground` gating on `LockScreen`'s auto-biometric launch (`allowBiometricPrompt = !showBootIntro && isActivityForeground`) and incremented `bootEpoch` in `onUserLeaveHint()` so `BiometricPrompt` never pops up while the user is leaving the app to the Home screen.
+  - Keyed `CorvynIntroOverlay` cleanly on `key(bootEpoch)`, drove the handoff with `LaunchedEffect(bootEpoch, introFinishing)` (replacing untracked `scope.launch`), accumulated frame deltas strictly inside `repeatOnLifecycle(Lifecycle.State.RESUMED)`, and keyed `LockScreen` / `HomeScreen` entrance clocks on `introEpoch` so rapid app switching, backgrounding, or screen-off can never freeze the boot animation.
   - Tightened `KeyMappingDetector.SIMULTANEOUS_ROLL_WINDOW_MS` from `220 ms` to `85 ms` so normal sequential volume adjustments (`Vol+` then `Vol-`) never misfire and launch `SecurityAuthForQSActivity`.
 
 ---
