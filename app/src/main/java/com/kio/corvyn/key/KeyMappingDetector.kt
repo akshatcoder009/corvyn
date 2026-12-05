@@ -214,8 +214,8 @@ class KeyMappingDetector(
     }
 
     companion object {
-        private const val SIMULTANEOUS_HOLD_WINDOW_MS = 550L
-        private const val SIMULTANEOUS_ROLL_WINDOW_MS = 220L
+        private const val SIMULTANEOUS_HOLD_WINDOW_MS = 500L
+        private const val SIMULTANEOUS_ROLL_WINDOW_MS = 85L
         private const val MAX_SINGLE_TAP_HOLD_MS = 320L
         private const val DOUBLE_MIN_GAP_MS = 55L
         private const val DOUBLE_MAX_GAP_MS = 420L

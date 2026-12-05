@@ -39,13 +39,21 @@ class CorvynStressTest {
         assertFalse(detector.processKey(KeyEvent.KEYCODE_VOLUME_DOWN, isDown = true, repeatCount = 0, uptimeMs = 0L))
         assertFalse(detector.processKey(KeyEvent.KEYCODE_VOLUME_DOWN, isDown = false, repeatCount = 0, uptimeMs = 50L))
 
-        //Wait 1000ms, then fast roll Vol- (1050..1120) + Vol+ (1160..1210)
+        // Wait 1000ms, then fast roll Vol- (1050..1120) + Vol+ (1130..1180)
         assertFalse(detector.processKey(KeyEvent.KEYCODE_VOLUME_DOWN, isDown = true, repeatCount = 0, uptimeMs = 1050L))
         assertFalse(detector.processKey(KeyEvent.KEYCODE_VOLUME_DOWN, isDown = false, repeatCount = 0, uptimeMs = 1120L))
-        assertTrue(detector.processKey(KeyEvent.KEYCODE_VOLUME_UP, isDown = true, repeatCount = 0, uptimeMs = 1160L))
-        assertTrue(detector.processKey(KeyEvent.KEYCODE_VOLUME_UP, isDown = false, repeatCount = 0, uptimeMs = 1210L))
+        assertTrue(detector.processKey(KeyEvent.KEYCODE_VOLUME_UP, isDown = true, repeatCount = 0, uptimeMs = 1130L))
+        assertTrue(detector.processKey(KeyEvent.KEYCODE_VOLUME_UP, isDown = false, repeatCount = 0, uptimeMs = 1180L))
 
         assertEquals(listOf(KeyTriggerType.VOL_BOTH), triggers)
+
+        // Normal quick volume correction (Vol+ then Vol- 180ms later after release) must NOT misfire
+        triggers.clear()
+        assertFalse(detector.processKey(KeyEvent.KEYCODE_VOLUME_UP, isDown = true, repeatCount = 0, uptimeMs = 3000L))
+        assertFalse(detector.processKey(KeyEvent.KEYCODE_VOLUME_UP, isDown = false, repeatCount = 0, uptimeMs = 3060L))
+        assertFalse(detector.processKey(KeyEvent.KEYCODE_VOLUME_DOWN, isDown = true, repeatCount = 0, uptimeMs = 3180L))
+        assertFalse(detector.processKey(KeyEvent.KEYCODE_VOLUME_DOWN, isDown = false, repeatCount = 0, uptimeMs = 3240L))
+        assertTrue(triggers.isEmpty())
     }
 
     @Test

@@ -65,6 +65,7 @@ class MainActivity : FragmentActivity() {
         get() = application as CorvynApplication
 
     private var bootEpoch by mutableIntStateOf(0)
+    private var isActivityForeground by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -127,7 +128,7 @@ class MainActivity : FragmentActivity() {
                                     LockScreen(
                                         biometricEnabled = state.enableBiometricAuth &&
                                             SecurityManager.isBiometricAvailable(this@MainActivity),
-                                        allowBiometricPrompt = !showBootIntro,
+                                        allowBiometricPrompt = !showBootIntro && isActivityForeground,
                                         introHandoffProvider = { if (showBootIntro) introHandoff.value else 1f },
                                         onLogoPositioned = { bounds ->
                                             if (showBootIntro && introHandoff.value < 0.05f) {
@@ -211,6 +212,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        isActivityForeground = true
         app.securityManager.clearSuppressBackgroundLock()
         applyWindowPrivacyFlags()
         if (app.prefs.current.isHidden && app.prefs.current.autoHideNewFiles) {
@@ -219,11 +221,18 @@ class MainActivity : FragmentActivity() {
         app.folderWatchManager.syncWatching()
     }
 
+    override fun onPause() {
+        isActivityForeground = false
+        super.onPause()
+    }
+
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
+        isActivityForeground = false
         // Re-arm Calendar Disguise & App Lock BEFORE Android snapshots the task for Recents
         if (!isChangingConfigurations && !app.securityManager.isSuppressingBackgroundLock()) {
             app.securityManager.lockAndDisguise()
+            bootEpoch++
         }
     }
 

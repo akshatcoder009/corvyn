@@ -6,11 +6,14 @@ All notable milestones and builds for **Corvyn** (`com.kio.corvyn`) are recorded
 
 ## [1.2.2] — 2026-12-06
 
-### Removed `Hide Launcher Icon` — Calendar Disguise Only
+### Removed `Hide Launcher Icon` & Fixed Unexpected Pop-Up / Biometric Exit Race
 - **Removed `Hide launcher icon` (`CorvynModels.kt`, `CorvynPrefs.kt`, `LauncherIconController.kt`, `SettingsScreen.kt`, `HomeScreen.kt`):**
   - Removed the `Hide launcher icon` option and `IconMode.HIDDEN` completely so Android 10+ never synthesizes a `"Corvyn" -> App info` fallback icon in the app drawer.
   - `LauncherIconController` now switches cleanly between `IconMode.CORVYN` (`.launcher.default`) and `IconMode.CALENDAR` (`.launcher.calendar`), and `CorvynPrefs.loadState()` automatically removes any legacy `hideLauncherIcon` preference on upgrade.
   - Quick Settings tiles (`Open Corvyn` / `Calendar` and `Corvyn`), the 1×1 Quick Open widget, and the secret dialer code (`*#*#267896#*#*`) remain available for fast access.
+- **Fixed Background Biometric Prompt & Accidental Volume Roll Pop-Ups (`MainActivity.kt`, `KeyMappingDetector.kt`):**
+  - Added `isActivityForeground` gating on `LockScreen`'s auto-biometric launch (`allowBiometricPrompt = !showBootIntro && isActivityForeground`) and incremented `bootEpoch` in `onUserLeaveHint()` so `BiometricPrompt` never pops up while the user is leaving the app to the Home screen.
+  - Tightened `KeyMappingDetector.SIMULTANEOUS_ROLL_WINDOW_MS` from `220 ms` to `85 ms` so normal sequential volume adjustments (`Vol+` then `Vol-`) never misfire and launch `SecurityAuthForQSActivity`.
 
 ---
 
