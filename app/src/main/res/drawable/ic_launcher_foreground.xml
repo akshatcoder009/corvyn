@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Pure white minimal Corvyn raven-wing mark -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M24,49 C38,29 61,29 77,46 L66,52 C60,64 50,74 39,79 L44,62 L30,66 L37,53 Z" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M54,43 L62,45 L56,49 Z" />
+</vector>

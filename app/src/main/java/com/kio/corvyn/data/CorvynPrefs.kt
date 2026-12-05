@@ -1,0 +1,298 @@
+package com.kio.corvyn.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import java.security.MessageDigest
+import java.security.SecureRandom
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
+
+class CorvynPrefs(context: Context) {
+
+    private val appContext = context.applicationContext
+    private val prefs: SharedPreferences = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val securePrefs: SharedPreferences by lazy { createSecurePrefs(appContext) }
+
+    private val _state = MutableStateFlow(loadState())
+    val state: StateFlow<CorvynSettingsState> = _state.asStateFlow()
+
+    val current: CorvynSettingsState
+        get() = _state.value
+
+    private fun createSecurePrefs(ctx: Context): SharedPreferences {
+        return runCatching {
+            val masterKey = MasterKey.Builder(ctx)
+                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                .build()
+            EncryptedSharedPreferences.create(
+                ctx,
+                SECURE_PREFS_NAME,
+                masterKey,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+            )
+        }.getOrElse {
+            ctx.getSharedPreferences(SECURE_PREFS_NAME, Context.MODE_PRIVATE)
+        }
+    }
+
+    private fun loadState(): CorvynSettingsState {
+        val fileModeId = prefs.getString(KEY_FILE_HIDER_MODE, FileHiderMode.OBFUSCATE.id)
+        val themeId = prefs.getString(KEY_THEME_MODE, ThemeMode.DARK.id)
+        val twistId = prefs.getString(KEY_TWIST_ACTION, GestureAction.DISABLED.id)
+        val shakeId = prefs.getString(KEY_SHAKE_ACTION, GestureAction.DISABLED.id)
+        val backTapId = prefs.getString(KEY_BACK_TAP_ACTION, GestureAction.DISABLED.id)
+        val sensId = prefs.getString(KEY_GESTURE_SENSITIVITY, GestureSensitivity.MEDIUM.id)
+        return CorvynSettingsState(
+            isHidden = prefs.getBoolean(KEY_IS_HIDDEN, false),
+            isProcessing = false,
+            fileHiderMode = FileHiderMode.entries.find { it.id == fileModeId } ?: FileHiderMode.OBFUSCATE,
+            hideFilePaths = prefs.getStringSet(KEY_HIDE_FILE_PATHS, emptySet())?.toSet() ?: emptySet(),
+            autoHideNewFiles = prefs.getBoolean(KEY_AUTO_HIDE_NEW_FILES, true),
+            enableObfuscateFileHeader = prefs.getBoolean(KEY_OBFUSCATE_HEADER, false),
+            enableObfuscateTextFile = prefs.getBoolean(KEY_OBFUSCATE_TEXT, false),
+            enableObfuscateTextFileEnhanced = prefs.getBoolean(KEY_OBFUSCATE_TEXT_ENHANCED, false),
+            enableQuickHideService = prefs.getBoolean(KEY_ENABLE_QUICK_HIDE_SERVICE, false),
+            enableAutoHide = prefs.getBoolean(KEY_ENABLE_AUTO_HIDE, false),
+            autoHideDelayMinutes = prefs.getInt(KEY_AUTO_HIDE_DELAY, 5),
+            invertTileColor = prefs.getBoolean(KEY_INVERT_TILE_COLOR, false),
+            hasPassword = !securePrefs.getString(KEY_PASSWORD_HASH, null).isNullOrEmpty(),
+            enableBiometricAuth = prefs.getBoolean(KEY_ENABLE_BIOMETRIC, false),
+            enableDisguise = prefs.getBoolean(KEY_ENABLE_DISGUISE, false),
+            disableSecurityWhenUnhidden = prefs.getBoolean(KEY_DISABLE_SECURITY_UNHIDDEN, false),
+            hideLauncherIcon = prefs.getBoolean(KEY_HIDE_LAUNCHER_ICON, false),
+            blockScreenshots = prefs.getBoolean(KEY_BLOCK_SCREENSHOTS, false),
+            hideFromRecents = prefs.getBoolean(KEY_HIDE_FROM_RECENTS, false),
+            themeMode = ThemeMode.entries.find { it.id == themeId } ?: ThemeMode.DARK,
+            enableDynamicColor = prefs.getBoolean(KEY_ENABLE_DYNAMIC_COLOR, false),
+            disableToasts = prefs.getBoolean(KEY_DISABLE_TOASTS, false),
+            twistAction = GestureAction.entries.find { it.id == twistId } ?: GestureAction.DISABLED,
+            shakeAction = GestureAction.entries.find { it.id == shakeId } ?: GestureAction.DISABLED,
+            backTapAction = GestureAction.entries.find { it.id == backTapId } ?: GestureAction.DISABLED,
+            gestureSensitivity = GestureSensitivity.entries.find { it.id == sensId } ?: GestureSensitivity.MEDIUM,
+            gestureOnlyScreenOn = prefs.getBoolean(KEY_GESTURE_ONLY_SCREEN_ON, true),
+            gestureRequireUnlock = prefs.getBoolean(KEY_GESTURE_REQUIRE_UNLOCK, false),
+            gestureHapticFeedback = prefs.getBoolean(KEY_GESTURE_HAPTIC, true)
+        )
+    }
+
+    fun setIsHidden(hidden: Boolean) {
+        prefs.edit().putBoolean(KEY_IS_HIDDEN, hidden).apply()
+        _state.update { it.copy(isHidden = hidden) }
+    }
+
+    fun setProcessing(processing: Boolean) {
+        _state.update { it.copy(isProcessing = processing) }
+    }
+
+    fun setFileHiderMode(mode: FileHiderMode) {
+        prefs.edit().putString(KEY_FILE_HIDER_MODE, mode.id).apply()
+        _state.update { it.copy(fileHiderMode = mode) }
+    }
+
+    fun setHideFilePaths(paths: Set<String>) {
+        val copy = paths.toSet()
+        prefs.edit().putStringSet(KEY_HIDE_FILE_PATHS, copy).apply()
+        _state.update { it.copy(hideFilePaths = copy) }
+    }
+
+    fun addHideFilePath(path: String) {
+        setHideFilePaths(current.hideFilePaths + path)
+    }
+
+    fun removeHideFilePath(path: String) {
+        setHideFilePaths(current.hideFilePaths - path)
+    }
+
+    fun setAutoHideNewFiles(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_HIDE_NEW_FILES, enabled).apply()
+        _state.update { it.copy(autoHideNewFiles = enabled) }
+    }
+
+    fun setEnableObfuscateFileHeader(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_OBFUSCATE_HEADER, enabled).apply()
+        _state.update { it.copy(enableObfuscateFileHeader = enabled) }
+    }
+
+    fun setEnableObfuscateTextFile(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_OBFUSCATE_TEXT, enabled).apply()
+        _state.update { it.copy(enableObfuscateTextFile = enabled) }
+    }
+
+    fun setEnableObfuscateTextFileEnhanced(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_OBFUSCATE_TEXT_ENHANCED, enabled).apply()
+        _state.update { it.copy(enableObfuscateTextFileEnhanced = enabled) }
+    }
+
+    fun setEnableQuickHideService(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_ENABLE_QUICK_HIDE_SERVICE, enabled).apply()
+        _state.update { it.copy(enableQuickHideService = enabled) }
+    }
+
+    fun setEnableAutoHide(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_ENABLE_AUTO_HIDE, enabled).apply()
+        _state.update { it.copy(enableAutoHide = enabled) }
+    }
+
+    fun setAutoHideDelayMinutes(minutes: Int) {
+        val clamped = minutes.coerceIn(0, 60)
+        prefs.edit().putInt(KEY_AUTO_HIDE_DELAY, clamped).apply()
+        _state.update { it.copy(autoHideDelayMinutes = clamped) }
+    }
+
+    fun setInvertTileColor(invert: Boolean) {
+        prefs.edit().putBoolean(KEY_INVERT_TILE_COLOR, invert).apply()
+        _state.update { it.copy(invertTileColor = invert) }
+    }
+
+    fun setPassword(password: String?) {
+        if (password.isNullOrEmpty()) {
+            securePrefs.edit().remove(KEY_PASSWORD_HASH).remove(KEY_PASSWORD_SALT).apply()
+            _state.update { it.copy(hasPassword = false) }
+            return
+        }
+        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        val hash = pbkdf2(password, salt)
+        securePrefs.edit()
+            .putString(KEY_PASSWORD_SALT, salt.joinToString(",") { it.toInt().and(0xFF).toString(16).padStart(2, '0') })
+            .putString(KEY_PASSWORD_HASH, hash.joinToString(",") { it.toInt().and(0xFF).toString(16).padStart(2, '0') })
+            .apply()
+        _state.update { it.copy(hasPassword = true) }
+    }
+
+    fun verifyPassword(password: String): Boolean {
+        val saltHex = securePrefs.getString(KEY_PASSWORD_SALT, null) ?: return false
+        val hashHex = securePrefs.getString(KEY_PASSWORD_HASH, null) ?: return false
+        val salt = saltHex.split(",").mapNotNull { it.toIntOrNull(16)?.toByte() }.toByteArray()
+        val expected = hashHex.split(",").mapNotNull { it.toIntOrNull(16)?.toByte() }.toByteArray()
+        if (salt.isEmpty() || expected.isEmpty()) return false
+        val actual = pbkdf2(password, salt)
+        return MessageDigest.isEqual(expected, actual)
+    }
+
+    private fun pbkdf2(password: String, salt: ByteArray): ByteArray {
+        val spec = PBEKeySpec(password.toCharArray(), salt, 50_000, 256)
+        return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+    }
+
+    fun setEnableBiometricAuth(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_ENABLE_BIOMETRIC, enabled).apply()
+        _state.update { it.copy(enableBiometricAuth = enabled) }
+    }
+
+    fun setEnableDisguise(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_ENABLE_DISGUISE, enabled).apply()
+        _state.update { it.copy(enableDisguise = enabled) }
+    }
+
+    fun setDisableSecurityWhenUnhidden(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DISABLE_SECURITY_UNHIDDEN, enabled).apply()
+        _state.update { it.copy(disableSecurityWhenUnhidden = enabled) }
+    }
+
+    fun setHideLauncherIcon(hidden: Boolean) {
+        prefs.edit().putBoolean(KEY_HIDE_LAUNCHER_ICON, hidden).apply()
+        _state.update { it.copy(hideLauncherIcon = hidden) }
+    }
+
+    fun setBlockScreenshots(block: Boolean) {
+        prefs.edit().putBoolean(KEY_BLOCK_SCREENSHOTS, block).apply()
+        _state.update { it.copy(blockScreenshots = block) }
+    }
+
+    fun setHideFromRecents(hide: Boolean) {
+        prefs.edit().putBoolean(KEY_HIDE_FROM_RECENTS, hide).apply()
+        _state.update { it.copy(hideFromRecents = hide) }
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        prefs.edit().putString(KEY_THEME_MODE, mode.id).apply()
+        _state.update { it.copy(themeMode = mode) }
+    }
+
+    fun setEnableDynamicColor(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_ENABLE_DYNAMIC_COLOR, enabled).apply()
+        _state.update { it.copy(enableDynamicColor = enabled) }
+    }
+
+    fun setDisableToasts(disabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DISABLE_TOASTS, disabled).apply()
+        _state.update { it.copy(disableToasts = disabled) }
+    }
+
+    fun setTwistAction(action: GestureAction) {
+        prefs.edit().putString(KEY_TWIST_ACTION, action.id).apply()
+        _state.update { it.copy(twistAction = action) }
+    }
+
+    fun setShakeAction(action: GestureAction) {
+        prefs.edit().putString(KEY_SHAKE_ACTION, action.id).apply()
+        _state.update { it.copy(shakeAction = action) }
+    }
+
+    fun setBackTapAction(action: GestureAction) {
+        prefs.edit().putString(KEY_BACK_TAP_ACTION, action.id).apply()
+        _state.update { it.copy(backTapAction = action) }
+    }
+
+    fun setGestureSensitivity(sensitivity: GestureSensitivity) {
+        prefs.edit().putString(KEY_GESTURE_SENSITIVITY, sensitivity.id).apply()
+        _state.update { it.copy(gestureSensitivity = sensitivity) }
+    }
+
+    fun setGestureOnlyScreenOn(onlyScreenOn: Boolean) {
+        prefs.edit().putBoolean(KEY_GESTURE_ONLY_SCREEN_ON, onlyScreenOn).apply()
+        _state.update { it.copy(gestureOnlyScreenOn = onlyScreenOn) }
+    }
+
+    fun setGestureRequireUnlock(requireUnlock: Boolean) {
+        prefs.edit().putBoolean(KEY_GESTURE_REQUIRE_UNLOCK, requireUnlock).apply()
+        _state.update { it.copy(gestureRequireUnlock = requireUnlock) }
+    }
+
+    fun setGestureHapticFeedback(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_GESTURE_HAPTIC, enabled).apply()
+        _state.update { it.copy(gestureHapticFeedback = enabled) }
+    }
+
+    companion object {
+        const val PREFS_NAME = "com.kio.corvyn.prefs"
+        private const val SECURE_PREFS_NAME = "com.kio.corvyn.secure_prefs"
+
+        private const val KEY_IS_HIDDEN = "isHidden"
+        private const val KEY_FILE_HIDER_MODE = "fileHiderMode"
+        private const val KEY_HIDE_FILE_PATHS = "hideFilePaths"
+        private const val KEY_AUTO_HIDE_NEW_FILES = "autoHideNewFiles"
+        private const val KEY_OBFUSCATE_HEADER = "enableObfuscateFileHeader"
+        private const val KEY_OBFUSCATE_TEXT = "enableObfuscateTextFile"
+        private const val KEY_OBFUSCATE_TEXT_ENHANCED = "enableObfuscateTextFileEnhanced"
+        private const val KEY_ENABLE_QUICK_HIDE_SERVICE = "enableQuickHideService"
+        private const val KEY_ENABLE_AUTO_HIDE = "enableAutoHide"
+        private const val KEY_AUTO_HIDE_DELAY = "autoHideDelay"
+        private const val KEY_INVERT_TILE_COLOR = "invertTileColor"
+        private const val KEY_PASSWORD_HASH = "corvynPasswordHash"
+        private const val KEY_PASSWORD_SALT = "corvynPasswordSalt"
+        private const val KEY_ENABLE_BIOMETRIC = "enableBiometricAuth"
+        private const val KEY_ENABLE_DISGUISE = "enableDisguise"
+        private const val KEY_DISABLE_SECURITY_UNHIDDEN = "disableSecurityWhenUnhidden"
+        private const val KEY_HIDE_LAUNCHER_ICON = "hideLauncherIcon"
+        private const val KEY_BLOCK_SCREENSHOTS = "blockScreenshots"
+        private const val KEY_HIDE_FROM_RECENTS = "hideFromRecents"
+        private const val KEY_THEME_MODE = "darkTheme"
+        private const val KEY_ENABLE_DYNAMIC_COLOR = "enableDynamicColor"
+        private const val KEY_DISABLE_TOASTS = "disableToasts"
+        private const val KEY_TWIST_ACTION = "gestureTwistAction"
+        private const val KEY_SHAKE_ACTION = "gestureShakeAction"
+        private const val KEY_BACK_TAP_ACTION = "gestureBackTapAction"
+        private const val KEY_GESTURE_SENSITIVITY = "gestureSensitivity"
+        private const val KEY_GESTURE_ONLY_SCREEN_ON = "gestureOnlyScreenOn"
+        private const val KEY_GESTURE_REQUIRE_UNLOCK = "gestureRequireUnlock"
+        private const val KEY_GESTURE_HAPTIC = "gestureHaptic"
+    }
+}

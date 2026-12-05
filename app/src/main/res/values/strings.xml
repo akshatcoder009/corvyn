@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Corvyn</string>
+    <string name="open_corvyn">Open Corvyn</string>
+    <string name="widget_toggle_label">Corvyn Toggle</string>
+    <string name="widget_open_label">Corvyn Quick Open</string>
+    <string name="app_name_calendar">Calendar</string>
+    <string name="motto">Hunting alone in the starless night.</string>
+    <string name="visible_status">Visible</string>
+    <string name="hidden_status">Hidden</string>
+    <string name="visible_motto">"Night has fallen. Be careful."</string>
+    <string name="hidden_motto">"Secrets never emerge under the sun."</string>
+    <string name="hide">Hide</string>
+    <string name="unhide">Unhide</string>
+    <string name="processing">Processing…</string>
+    <string name="set_hide_files">Set Hide Files</string>
+    <string name="more_settings">More Settings</string>
+    <string name="notification_channel_name">Vault &amp; Quick Hide</string>
+    <string name="quick_hide_notification_title">Privacy not hidden</string>
+    <string name="quick_hide_notification_content">Your privacy is visible. Tap to hide immediately.</string>
+</resources>

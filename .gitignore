@@ -1,0 +1,24 @@
+# Gradle / Build artifacts
+.gradle/
+.kotlin/
+build/
+app/build/
+*/build/
+
+# Reverse-engineering scratch & pulled third-party APKs
+reverse-eng/
+
+# IDE / Local config
+.idea/
+*.iml
+local.properties
+.cxx/
+captures/
+
+# Keystores & secrets (never commit production signing keys)
+*.jks
+*.keystore
+
+# OS files
+.DS_Store
+Thumbs.db
