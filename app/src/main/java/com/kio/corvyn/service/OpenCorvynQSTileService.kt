@@ -7,23 +7,18 @@ import android.content.Intent
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import com.kio.corvyn.CorvynApplication
 import com.kio.corvyn.ui.MainActivity
 
 /**
- * Dedicated Quick Settings Tile that opens Corvyn in 1 tap — especially useful
- * when the launcher icon is hidden from the home screen / app drawer.
+ * Dedicated Quick Settings Tile that opens Corvyn in 1 tap — adapts its label
+ * cleanly when Calendar Disguise is active so Quick Settings never exposes the vault.
  */
 class OpenCorvynQSTileService : TileService() {
 
     override fun onStartListening() {
         super.onStartListening()
-        val tile = qsTile ?: return
-        tile.state = Tile.STATE_INACTIVE
-        tile.label = "Open Corvyn"
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            tile.subtitle = "Tap to open"
-        }
-        tile.updateTile()
+        refreshTile()
     }
 
     override fun onClick() {
@@ -44,6 +39,19 @@ class OpenCorvynQSTileService : TileService() {
             @Suppress("DEPRECATION")
             startActivityAndCollapse(intent)
         }
+    }
+
+    private fun refreshTile() {
+        val tile = qsTile ?: return
+        val state = CorvynApplication.instance.prefs.current
+        val disguiseActive = state.enableDisguise && !(state.disableSecurityWhenUnhidden && !state.isHidden)
+
+        tile.state = Tile.STATE_INACTIVE
+        tile.label = if (disguiseActive) "Calendar" else "Open Corvyn"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            tile.subtitle = if (disguiseActive) "Open" else "Tap to open"
+        }
+        tile.updateTile()
     }
 
     companion object {

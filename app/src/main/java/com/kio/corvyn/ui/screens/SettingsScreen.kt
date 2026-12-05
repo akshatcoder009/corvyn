@@ -115,8 +115,10 @@ import com.kio.corvyn.ui.theme.LocalReducedMotion
 import com.kio.corvyn.ui.theme.cascadeItem
 import com.kio.corvyn.ui.theme.ladderItem
 import com.kio.corvyn.ui.theme.niagaraRowTouch
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -402,7 +404,11 @@ fun SettingsScreen(
                     SettingsSwitchRow(
                         icon = Icons.Rounded.VisibilityOff,
                         title = "Hide launcher icon",
-                        subtitle = "Remove icon from app drawer. Access via Quick Settings tile or Quick Open widget.",
+                        subtitle = if (state.enableDisguise && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            "Android 10+ preserves Calendar disguise instead of a system App Info shortcut."
+                        } else {
+                            "Remove icon from app drawer. Access via Quick Settings tile or Quick Open widget."
+                        },
                         checked = state.hideLauncherIcon,
                         onCheckedChange = { checked ->
                             if (checked) {
@@ -751,15 +757,18 @@ fun SettingsScreen(
                 }
             },
             confirmButton = {
-                TextButton(
+                    TextButton(
                     onClick = {
                         when {
                             pw1.length !in 3..15 -> pwError = "Password must be between 3 and 15 characters."
                             pw1 != pw2 -> pwError = "Passwords do not match."
                             else -> {
-                                prefs.setPassword(pw1)
+                                val nextPw = pw1
                                 showPasswordDialog = false
-                                scope.launch { snackbarHostState.showSnackbar("App lock password saved.") }
+                                scope.launch {
+                                    withContext(Dispatchers.Default) { prefs.setPassword(nextPw) }
+                                    snackbarHostState.showSnackbar("App lock password saved.")
+                                }
                             }
                         }
                     }
@@ -793,11 +802,13 @@ fun SettingsScreen(
             title = { Text("Hide Corvyn icon?") },
             text = {
                 Text(
-                    "Corvyn will be hidden from your app drawer.\n\n" +
-                        "Easy ways to open Corvyn anytime (no dialing needed):\n" +
-                        "• Tap \"Open Corvyn\" in Quick Settings\n" +
-                        "• Long-press the \"Corvyn\" Hide/Unhide Quick Tile\n" +
-                        "• Or place the 1×1 \"Corvyn Quick Open\" widget"
+                    buildString {
+                        append("Corvyn hides its launcher icon from your app drawer.\n\n")
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            append("Android 10+ note: Without root, hiding every icon causes Android to show a synthetic \"App Info (Uninstall / Force stop)\" entry in the drawer. Enabling App disguise (Calendar) hides Corvyn cleanly with zero App Info fallback!\n\n")
+                        }
+                        append("Quick access anytime:\n• Tap \"Open Corvyn\" / \"Calendar\" in Quick Settings\n• Long-press the Hide/Unhide Quick Tile\n• Or place the 1×1 \"Corvyn Quick Open\" widget")
+                    }
                 )
             },
             confirmButton = {

@@ -57,7 +57,11 @@ class CorvynQSTileService : TileService() {
             state.isHidden -> if (activeWhenVisible) Tile.STATE_INACTIVE else Tile.STATE_ACTIVE
             else -> if (activeWhenVisible) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         }
-        tile.label = getString(R.string.app_name)
+        tile.label = if (state.enableDisguise && !(state.disableSecurityWhenUnhidden && !state.isHidden)) {
+            getString(R.string.app_name_calendar)
+        } else {
+            getString(R.string.app_name)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             tile.subtitle = when {
                 state.isProcessing -> getString(R.string.processing)

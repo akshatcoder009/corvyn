@@ -3,6 +3,7 @@ package com.kio.corvyn.util
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
 import com.kio.corvyn.data.CorvynSettingsState
 
 object LauncherIconController {
@@ -17,9 +18,18 @@ object LauncherIconController {
     }
 
     fun syncLauncherIcon(context: Context, state: CorvynSettingsState) {
+        val securityBypassed = state.disableSecurityWhenUnhidden && !state.isHidden
+        val disguiseActive = state.enableDisguise && !securityBypassed
+
         val targetMode = when {
+            // On Android 10+ (Q+), disabling every MAIN/LAUNCHER alias causes the OS to
+            // synthesize a fallback AppDetailsActivity ("Corvyn" -> Uninstall / Force stop)
+            // in the drawer. When Calendar Disguise is active, keep the Calendar alias enabled
+            // so the drawer never falls back to a "Corvyn" App Info icon!
+            disguiseActive && (state.hideLauncherIcon && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ->
+                IconMode.CALENDAR
             state.hideLauncherIcon -> IconMode.HIDDEN
-            state.enableDisguise && !(state.disableSecurityWhenUnhidden && !state.isHidden) -> IconMode.CALENDAR
+            disguiseActive -> IconMode.CALENDAR
             else -> IconMode.CORVYN
         }
         applyMode(context, targetMode)

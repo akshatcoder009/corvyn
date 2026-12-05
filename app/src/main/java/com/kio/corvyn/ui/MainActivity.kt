@@ -1,6 +1,7 @@
 package com.kio.corvyn.ui
 
 import android.app.ActivityManager
+import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.setContent
@@ -63,6 +64,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        enforceRecentsDisguiseGuard(intent)
         applyWindowPrivacyFlags()
 
         setContent {
@@ -116,6 +118,7 @@ class MainActivity : FragmentActivity() {
                                     LockScreen(
                                         biometricEnabled = state.enableBiometricAuth &&
                                             SecurityManager.isBiometricAvailable(this@MainActivity),
+                                        allowBiometricPrompt = !showBootIntro,
                                         introHandoffProvider = { if (showBootIntro) introHandoff.value else 1f },
                                         onLogoPositioned = { bounds ->
                                             if (showBootIntro && introHandoff.value < 0.05f) {
@@ -188,12 +191,31 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        enforceRecentsDisguiseGuard(intent)
+    }
+
     override fun onResume() {
         super.onResume()
+        app.securityManager.clearSuppressBackgroundLock()
+        applyWindowPrivacyFlags()
         if (app.prefs.current.isHidden && app.prefs.current.autoHideNewFiles) {
             app.hiderEngine.hideNewAdditionsAsync()
         }
         app.folderWatchManager.syncWatching()
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        // Re-arm Calendar Disguise & App Lock BEFORE Android snapshots the task for Recents!
+        if (!isChangingConfigurations && !app.securityManager.isSuppressingBackgroundLock()) {
+            val state = app.prefs.current
+            if (state.enableDisguise || state.hideFromRecents) {
+                app.securityManager.lockAndDisguise()
+            }
+        }
     }
 
     override fun onStop() {
@@ -204,9 +226,18 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private fun enforceRecentsDisguiseGuard(launchIntent: Intent?) {
+        val fromRecents = ((launchIntent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+        val state = app.prefs.current
+        if (fromRecents && (state.hideFromRecents || state.enableDisguise || state.hasPassword)) {
+            app.securityManager.lockAndDisguise()
+            bootEpoch++
+        }
+    }
+
     private fun applyWindowPrivacyFlags() {
         val state = app.prefs.current
-        if (state.blockScreenshots) {
+        if (state.blockScreenshots || state.hideFromRecents) {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)

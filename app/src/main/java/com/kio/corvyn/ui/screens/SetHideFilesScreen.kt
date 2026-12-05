@@ -94,7 +94,9 @@ import com.kio.corvyn.ui.theme.bouncyTap
 import com.kio.corvyn.ui.theme.cascadeItem
 import com.kio.corvyn.ui.theme.ladderItem
 import com.kio.corvyn.util.StoragePathResolver
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -139,19 +141,31 @@ fun SetHideFilesScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val folderEntries = remember(state.hideFilePaths) {
-        state.hideFilePaths.sorted().map { path ->
-            val file = File(path)
-            val count = if (file.exists() && file.isDirectory) {
-                file.list()?.size ?: 0
-            } else 0
-            FolderEntry(
-                path = path,
-                name = file.name.ifEmpty { path },
-                exists = file.exists() && file.isDirectory,
-                childCount = count
-            )
+    // Load folder child counts asynchronously on Dispatchers.IO so UI composition never stalls on large folders
+    var folderEntries by remember {
+        mutableStateOf(
+            state.hideFilePaths.sorted().map { path ->
+                val f = File(path)
+                FolderEntry(path = path, name = f.name.ifEmpty { path }, exists = true, childCount = 0)
+            }
+        )
+    }
+
+    LaunchedEffect(state.hideFilePaths) {
+        val loaded = withContext(Dispatchers.IO) {
+            state.hideFilePaths.sorted().map { path ->
+                val file = File(path)
+                val exists = file.exists() && file.isDirectory
+                val count = if (exists) (file.list()?.size ?: 0) else 0
+                FolderEntry(
+                    path = path,
+                    name = file.name.ifEmpty { path },
+                    exists = exists,
+                    childCount = count
+                )
+            }
         }
+        folderEntries = loaded
     }
 
     fun tryAddPath(rawPath: String) {

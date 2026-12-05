@@ -124,20 +124,20 @@ class GMotionDetector(
 
         // Gyroscope needed for Double Twist AND as anti-shake gate for Back Tap
         if ((watchTwist || watchBackTap) && gyroSensor != null) {
-            val gyroPeriodUs = if (watchTwist) 15_000 else 20_000
-            sensorManager.registerListener(this, gyroSensor, gyroPeriodUs, handler)
+            val gyroPeriodUs = if (watchTwist) 18_000 else 25_000
+            sensorManager.registerListener(this, gyroSensor, gyroPeriodUs, 20_000, handler)
         }
 
-        // Accelerometer needed for Back Tap (100Hz = 10ms) or Shake fallback
+        // Accelerometer needed for Back Tap (66Hz = 15ms) or Shake fallback
         val needsRawAccel = watchBackTap || (watchShake && linearAccelSensor == null)
         if (needsRawAccel && accelSensor != null) {
-            val accelPeriodUs = if (watchBackTap) 10_000 else 20_000
-            sensorManager.registerListener(this, accelSensor, accelPeriodUs, handler)
+            val accelPeriodUs = if (watchBackTap) 14_000 else 20_000
+            sensorManager.registerListener(this, accelSensor, accelPeriodUs, 20_000, handler)
         }
 
         // Linear Acceleration for Shake when hardware sensor is available
         if (watchShake && linearAccelSensor != null) {
-            sensorManager.registerListener(this, linearAccelSensor, 20_000, handler)
+            sensorManager.registerListener(this, linearAccelSensor, 20_000, 20_000, handler)
         }
 
         isRunning = true
@@ -172,7 +172,8 @@ class GMotionDetector(
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
     override fun onSensorChanged(event: SensorEvent) {
-        val nowMs = System.currentTimeMillis()
+        // Use hardware monotonic sensor timestamp so wall-clock adjustments cannot break detection
+        val nowMs = event.timestamp / 1_000_000L
         when (event.sensor.type) {
             Sensor.TYPE_GYROSCOPE -> handleGyroscope(event.values, nowMs)
             Sensor.TYPE_LINEAR_ACCELERATION -> if (watchShake) handleShakeLinear(event.values, nowMs)

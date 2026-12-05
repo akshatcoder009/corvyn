@@ -3,7 +3,7 @@
 A minimal, Niagara Launcher-inspired Android **File Vault** crafted by **kio** with **Kotlin**, **Jetpack Compose**, **Material Design 3**, hardware **G-Motion Gestures**, and real-time automatic folder protection.
 
 - **Package ID:** `com.kio.corvyn`
-- **Version:** `1.0.0` (`versionCode = 1`)
+- **Version:** `1.1.0` (`versionCode = 2`)
 - **Min / Compile / Target SDK:** `26` / `34` / `34`
 - **Prebuilt APK:** [`release/Corvyn.apk`](release/Corvyn.apk) (`1.95 MB`, R8 Full Mode minified, `en`-only resources, debug-signed for direct ADB / sideload install)
 

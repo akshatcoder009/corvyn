@@ -190,14 +190,16 @@ class HiderEngine(
     }
 
     fun syncSystemSurfaces() {
-        val state = prefs.current
-        AutoHideScheduler.cancelPendingAutoHide(appContext)
-        QuickHideService.syncWithState(appContext, state)
-        com.kio.corvyn.CorvynApplication.instance.gMotionCoordinator.syncSensors()
-        LauncherIconController.syncLauncherIcon(appContext, state)
-        CorvynQSTileService.requestRefresh(appContext)
-        OpenCorvynQSTileService.requestRefresh(appContext)
-        ToggleWidget.refreshAll(appContext)
+        scope.launch {
+            val state = prefs.current
+            AutoHideScheduler.cancelPendingAutoHide(appContext)
+            QuickHideService.syncWithState(appContext, state)
+            com.kio.corvyn.CorvynApplication.instance.gMotionCoordinator.syncSensors()
+            LauncherIconController.syncLauncherIcon(appContext, state)
+            CorvynQSTileService.requestRefresh(appContext)
+            OpenCorvynQSTileService.requestRefresh(appContext)
+            ToggleWidget.refreshAll(appContext)
+        }
     }
 
     private fun showToast(text: String) {

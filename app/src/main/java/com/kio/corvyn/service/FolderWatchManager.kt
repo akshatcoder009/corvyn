@@ -29,8 +29,17 @@ class FolderWatchManager(
     private val observers = ConcurrentHashMap<String, FileObserver>()
     private var debounceJob: Job? = null
 
-    @Synchronized
+    private var syncJob: Job? = null
+
     fun syncWatching() {
+        syncJob?.cancel()
+        syncJob = scope.launch {
+            syncWatchingInternal()
+        }
+    }
+
+    @Synchronized
+    private fun syncWatchingInternal() {
         val state = prefs.current
         val shouldWatch = state.isHidden &&
             state.autoHideNewFiles &&
@@ -112,9 +121,15 @@ class FolderWatchManager(
         }
 
         runCatching {
-            observer.startWatching()
-            observers[dirPath] = observer
-            Log.d(TAG, "Watching folder: $dirPath")
+            if (!observers.containsKey(dirPath)) {
+                observer.startWatching()
+                val prev = observers.putIfAbsent(dirPath, observer)
+                if (prev != null) {
+                    observer.stopWatching()
+                } else {
+                    Log.d(TAG, "Watching folder: $dirPath")
+                }
+            }
         }.onFailure {
             Log.w(TAG, "Failed watching $dirPath", it)
         }

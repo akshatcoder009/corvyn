@@ -175,14 +175,29 @@ class ObfuscateFileHider(
                             shouldHeader -> MARK_HEADER_CRV
                             else -> MARK_NAME_CRV
                         }
-                        if (shouldWhole) invertWholeFile(file)
-                        else if (shouldHeader) invertFileHeader(file)
-                        renameFilename(file, hiding = true, mark = mark)
+                        // Atomic order: rename FIRST so failed renames (e.g. >255B NAME_MAX) NEVER invert content!
+                        val renamed = renameFilename(file, hiding = true, mark = mark)
+                            ?: return FileVisitResult.CONTINUE
+                        if (shouldWhole || shouldHeader) {
+                            runCatching {
+                                if (shouldWhole) invertWholeFile(renamed) else invertFileHeader(renamed)
+                            }.onFailure { err ->
+                                // Revert filename cleanly if content inversion failed
+                                renamed.toFile().renameTo(file.toFile())
+                                throw err
+                            }
+                        }
                     } else {
                         if (!isMarkedFilename(fileName)) return FileVisitResult.CONTINUE
-                        if (isWholeMarked(fileName)) invertWholeFile(file)
-                        else if (isHeaderMarked(fileName)) invertFileHeader(file)
-                        renameFilename(file, hiding = false, mark = "")
+                        val wasWhole = isWholeMarked(fileName)
+                        val wasHeader = !wasWhole && isHeaderMarked(fileName)
+                        if (wasWhole) invertWholeFile(file)
+                        else if (wasHeader) invertFileHeader(file)
+                        val restored = renameFilename(file, hiding = false, mark = "")
+                        if (restored == null && (wasWhole || wasHeader)) {
+                            // Revert inversion so file stays consistent with its tag on rename failure
+                            if (wasWhole) invertWholeFile(file) else invertFileHeader(file)
+                        }
                     }
                 }.onFailure {
                     Log.w(TAG, "Failed processing file $file", it)
@@ -208,26 +223,30 @@ class ObfuscateFileHider(
         })
     }
 
-    private fun renameFilename(path: Path, hiding: Boolean, mark: String): Path {
+    private fun renameFilename(path: Path, hiding: Boolean, mark: String): Path? {
         val name = path.fileName.toString()
         val newName = if (hiding) {
             val encoded = Base64.encodeToString(
                 name.toByteArray(StandardCharsets.UTF_8),
                 BASE64_FLAGS
             )
-            ".$encoded$mark"
+            val candidate = ".$encoded$mark"
+            // Respect Android POSIX NAME_MAX (255 bytes) cleanly to avoid silent rename failures
+            if (candidate.toByteArray(StandardCharsets.UTF_8).size > 250) {
+                Log.w(TAG, "Filename too long to obfuscate safely (>250B encoded): $name")
+                return null
+            }
+            candidate
         } else {
             val stripped = stripFilenameExtras(name)
-            val decodedBytes = Base64.decode(stripped, BASE64_FLAGS)
+            val decodedBytes = runCatching { Base64.decode(stripped, BASE64_FLAGS) }.getOrNull() ?: return null
             String(decodedBytes, StandardCharsets.UTF_8)
         }
         val target = path.parent.resolve(newName)
         val srcFile = path.toFile()
         val dstFile = target.toFile()
-        if (!dstFile.exists()) {
-            srcFile.renameTo(dstFile)
-        }
-        return target
+        if (dstFile.exists()) return null
+        return if (srcFile.renameTo(dstFile)) target else null
     }
 
     private fun invertFileHeader(path: Path) {

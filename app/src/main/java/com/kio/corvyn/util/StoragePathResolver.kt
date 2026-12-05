@@ -56,8 +56,14 @@ object StoragePathResolver {
             rawPath.trim().trimEnd('/')
         }
 
-        if (normalized.isEmpty() || normalized == "/") {
-            return AddPathValidation.Invalid("Please select a specific folder rather than the filesystem root.")
+        val extRoot = runCatching { Environment.getExternalStorageDirectory().canonicalPath }.getOrNull()
+        if (normalized.isEmpty() ||
+            normalized == "/" ||
+            normalized == "/storage" ||
+            normalized == "/storage/emulated" ||
+            (extRoot != null && normalized == extRoot)
+        ) {
+            return AddPathValidation.Invalid("Please select a specific subfolder rather than internal storage root.")
         }
 
         val file = File(normalized)

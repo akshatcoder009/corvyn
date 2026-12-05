@@ -62,11 +62,14 @@ import com.kio.corvyn.ui.theme.CorvynMotion
 import com.kio.corvyn.ui.theme.LocalReducedMotion
 import com.kio.corvyn.ui.theme.bouncyTap
 import com.kio.corvyn.ui.theme.cascadeItem
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun LockScreen(
     biometricEnabled: Boolean,
+    allowBiometricPrompt: Boolean = true,
     introHandoffProvider: () -> Float = { 1f },
     onLogoPositioned: (Rect) -> Unit = {},
     onVerifyPassword: (String) -> Boolean,
@@ -79,6 +82,7 @@ fun LockScreen(
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
+    var isVerifying by remember { mutableStateOf(false) }
     val shakeOffset = remember { Animatable(0f) }
     val cascadeClock = remember { Animatable(if (reducedMotion) 700f else 0f) }
 
@@ -93,24 +97,30 @@ fun LockScreen(
         }
     }
 
-    LaunchedEffect(biometricEnabled) {
-        if (biometricEnabled) {
+    LaunchedEffect(biometricEnabled, allowBiometricPrompt) {
+        if (biometricEnabled && allowBiometricPrompt) {
             onRequestBiometric()
         }
     }
 
     fun submit() {
-        if (onVerifyPassword(password)) {
-            errorText = null
-            if (!reducedMotion) {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            }
-            onUnlocked()
-        } else {
-            errorText = "Password incorrect. Please try again."
-            if (!reducedMotion) {
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                scope.launch {
+        if (isVerifying) return
+        val candidate = password
+        isVerifying = true
+        scope.launch {
+            // Run PBKDF2-HMAC-SHA256 (50,000 iterations) off the UI thread so animations never drop a frame
+            val matched = withContext(Dispatchers.Default) { onVerifyPassword(candidate) }
+            isVerifying = false
+            if (matched) {
+                errorText = null
+                if (!reducedMotion) {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+                onUnlocked()
+            } else {
+                errorText = "Password incorrect. Please try again."
+                if (!reducedMotion) {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     val deltas = listOf(-18f, 18f, -12f, 12f, -6f, 0f)
                     for (d in deltas) {
                         shakeOffset.animateTo(d, CorvynMotion.tactileSpring())
@@ -253,14 +263,14 @@ fun LockScreen(
                     Button(
                         onClick = { submit() },
                         interactionSource = unlockInteraction,
-                        enabled = password.isNotEmpty(),
+                        enabled = password.isNotEmpty() && !isVerifying,
                         shape = RoundedCornerShape(50),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
                             .bouncyTap(unlockInteraction, pressedScale = 0.94f)
                     ) {
-                        Text("Unlock")
+                        Text(if (isVerifying) "Checking…" else "Unlock")
                     }
                 }
             }

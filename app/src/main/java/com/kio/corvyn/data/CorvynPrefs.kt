@@ -62,7 +62,7 @@ class CorvynPrefs(context: Context) {
             enableAutoHide = prefs.getBoolean(KEY_ENABLE_AUTO_HIDE, false),
             autoHideDelayMinutes = prefs.getInt(KEY_AUTO_HIDE_DELAY, 5),
             invertTileColor = prefs.getBoolean(KEY_INVERT_TILE_COLOR, false),
-            hasPassword = !securePrefs.getString(KEY_PASSWORD_HASH, null).isNullOrEmpty(),
+            hasPassword = loadHasPasswordFast(),
             enableBiometricAuth = prefs.getBoolean(KEY_ENABLE_BIOMETRIC, false),
             enableDisguise = prefs.getBoolean(KEY_ENABLE_DISGUISE, false),
             disableSecurityWhenUnhidden = prefs.getBoolean(KEY_DISABLE_SECURITY_UNHIDDEN, false),
@@ -151,9 +151,19 @@ class CorvynPrefs(context: Context) {
         _state.update { it.copy(invertTileColor = invert) }
     }
 
+    private fun loadHasPasswordFast(): Boolean {
+        if (prefs.contains(KEY_HAS_PASSWORD_CACHE)) {
+            return prefs.getBoolean(KEY_HAS_PASSWORD_CACHE, false)
+        }
+        val exists = !securePrefs.getString(KEY_PASSWORD_HASH, null).isNullOrEmpty()
+        prefs.edit().putBoolean(KEY_HAS_PASSWORD_CACHE, exists).apply()
+        return exists
+    }
+
     fun setPassword(password: String?) {
         if (password.isNullOrEmpty()) {
             securePrefs.edit().remove(KEY_PASSWORD_HASH).remove(KEY_PASSWORD_SALT).apply()
+            prefs.edit().putBoolean(KEY_HAS_PASSWORD_CACHE, false).apply()
             _state.update { it.copy(hasPassword = false) }
             return
         }
@@ -163,6 +173,7 @@ class CorvynPrefs(context: Context) {
             .putString(KEY_PASSWORD_SALT, salt.joinToString(",") { it.toInt().and(0xFF).toString(16).padStart(2, '0') })
             .putString(KEY_PASSWORD_HASH, hash.joinToString(",") { it.toInt().and(0xFF).toString(16).padStart(2, '0') })
             .apply()
+        prefs.edit().putBoolean(KEY_HAS_PASSWORD_CACHE, true).apply()
         _state.update { it.copy(hasPassword = true) }
     }
 
@@ -276,6 +287,7 @@ class CorvynPrefs(context: Context) {
         private const val KEY_ENABLE_AUTO_HIDE = "enableAutoHide"
         private const val KEY_AUTO_HIDE_DELAY = "autoHideDelay"
         private const val KEY_INVERT_TILE_COLOR = "invertTileColor"
+        private const val KEY_HAS_PASSWORD_CACHE = "hasPasswordCache"
         private const val KEY_PASSWORD_HASH = "corvynPasswordHash"
         private const val KEY_PASSWORD_SALT = "corvynPasswordSalt"
         private const val KEY_ENABLE_BIOMETRIC = "enableBiometricAuth"

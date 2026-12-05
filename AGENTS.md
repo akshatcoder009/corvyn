@@ -45,36 +45,29 @@ Whenever **any** code, resource, UI, or behavior change is made to Corvyn:
 1. **UI, Boot Splash, Living Logo & Theme (`ui/theme/Theme.kt`, `ui/theme/Motion.kt`, `ui/components/`):**
    - Theme-adaptive Niagara Monochrome (`LocalDarkTheme`): OLED `#07080B` + `#FFFFFF` in Dark Mode, crisp Porcelain `#F7F8FB` + `#0C0E14` in Light Mode (plus Follow System / Night / Battery Saver / Android 12+ Dynamic Color).
    - `CorvynIntroOverlay` (`ui/components/CorvynIntro.kt`): Single-clock (`masterMs`) every-launch intro (`PathMeasure` draw, eye halo, `"Corvyn"` optical tracking compression, `"by kio"`, diagonal sheen, and weighted spring hero-crest flight into `HomeScreen`/`LockScreen`).
-   - `NiagaraRidgeBackdrop` (`ui/components/NiagaraArtwork.kt`): Ultra-lightweight pre-cached radial mist layers, drifting motes, and sculpted Niagara mountain ridges over `MaterialTheme.colorScheme.surface` (zero `RuntimeShader`, Battery-Saver 30fps cap, paused during hero flight).
-   - `CorvynMinimalLogo`: Constantly alive monochrome crest with single-clock hover, blink, and single-pass `clipPath` diagonal sheen (zero `CompositingStrategy.Offscreen` FBOs), plus interactive flap + pulse ring on tap.
+   - `NiagaraRidgeBackdrop` (`ui/components/NiagaraArtwork.kt`): Split-layer architecture separating a state-cached `RidgeLayer` (invalidates only on `isHidden`/`isProcessing` transitions) from an isolated `MotesLayer` particle overlay (auto-paused in Battery Saver and during hero flight).
+   - `CorvynMinimalLogo`: Constantly alive monochrome crest using GPU `Modifier.graphicsLayer` rotation/hover/breath transforms, procedural blink, single-pass `clipPath` diagonal sheen (zero `CompositingStrategy.Offscreen` FBOs), plus interactive flap + pulse ring on tap (idle loop paused under Battery Saver).
    - `CorvynControls.kt` & `Motion.kt`: Zero-recomposition RenderThread motion (zero `Modifier.composed`, zero `by` continuous-animation delegates), flat single-pass scroll containers in `SettingsScreen`/`GesturesScreen`, liquid stretch-thumb `CorvynBouncySwitch`, `ladderItem` fades, and stacked depth `NavHost` transitions with `LocalReducedMotion`.
 2. **File Hiding (`hider/filehider/FileHider.kt`, `hider/HiderEngine.kt`):**
-   - Thread/mutex-serialized via `HiderEngine.mutex`.
-   - **Obfuscation Mode:** URL-safe Base64 no-padding filename encoding prefixed with `.` and tagged (`!crv`, `!crv1`, `!crv2`), while also decoding Amarok legacy marks (`!amk`, `!amk1`, `!amk2`). Optional 8-byte header bitwise inversion (`!crv2`) and text content inversion (`!crv1`, extension + enhanced content scan). Preserves `lastModified`. Skips temporary incomplete files (`.pending-*`, `.tmp`, `.part`, `.crdownload`, `.download`).
+   - Thread/mutex-serialized via `HiderEngine.mutex` with off-thread `syncSystemSurfaces()`.
+   - **Obfuscation Mode:** Atomic rename-before-invert (`<= 250`-byte UTF-8 `NAME_MAX` guard with automatic rollback if content inversion fails; URL-safe Base64 `.` prefixed + `!crv`, `!crv1`, `!crv2` and Amarok legacy `!amk`, `!amk1`, `!amk2` decode support). Optional 8-byte header inversion (`!crv2`) and text content inversion (`!crv1`), preserving `lastModified` and skipping temporary files.
    - **NoMedia Mode:** Creates/removes `.nomedia` and triggers `MediaStoreHelper.scanDirectories`.
    - **Chmod Mode (Root):** Runs `su` `chmod -R 0` / `2770` on `/data/media/...` via `RootShell`.
 3. **Auto-Hide Newly Added Files (`service/FolderWatchManager.kt`, `service/QuickHideService.kt`):**
-   - Recursive `FileObserver` (`CLOSE_WRITE | MOVED_TO | CREATE`) watches all subdirectories of `hideFilePaths` while `isHidden && autoHideNewFiles` is true.
-   - Debounces `450 ms`, ignores marked/temp files, attaches observers to newly created subfolders, and calls `HiderEngine.hideNewAdditionsAsync()`.
-   - Also sweeps on `CorvynApplication.onCreate()`, `MainActivity.onResume()`, and `BootReceiver`.
+   - Asynchronous recursive `FileObserver` (`syncWatching()` runs on `Dispatchers.IO`, zero UI-thread stalls) watching subdirectories up to depth 8 while `isHidden && autoHideNewFiles` is true; debounces `450 ms`.
 4. **G-Motion Hardware Gestures (`gesture/GMotionDetector.kt`, `gesture/GMotionCoordinator.kt`, `ui/screens/GesturesScreen.kt`):**
-   - Runs on a dedicated background `HandlerThread("CorvynGMotion")`.
-   - **Double Twist:** `TYPE_GYROSCOPE` Y-axis 3 alternating wrist reversals (`65–480 ms` spacing, `1800 ms` cooldown).
-   - **Shake:** `TYPE_LINEAR_ACCELERATION` (or high-pass `TYPE_ACCELEROMETER` fallback) 3 peaks within `750 ms` (`85 ms` min spacing, `1800 ms` cooldown).
-   - **Double Back Tap:** `100 Hz` `TYPE_ACCELEROMETER` perpendicular Z-axis tap impulses (`115–560 ms` apart) gated by `TYPE_GYROSCOPE` stillness (`< 2.6 rad/s`).
-   - **Haptics:** Uses `VibrationEffect.createWaveform(longArrayOf(0L, 42L, 58L, 72L), intArrayOf(0, 255, 0, 255), -1)` with `VibrationAttributes.USAGE_NOTIFICATION` (or `EFFECT_HEAVY_CLICK` fallback).
-   - **Battery Guard:** Automatically unregisters sensors on `ACTION_SCREEN_OFF` when `gestureOnlyScreenOn == true`.
-   - **Live Calibration:** `GesturesScreen` attaches `calibrationListener` to test all 3 gestures without modifying vault state.
-5. **Security, Disguise & No-Dial Hidden Access (`security/SecurityManager.kt`, `util/LauncherIconController.kt`):**
-   - Password stored as PBKDF2-HMAC-SHA256 (`50,000` iterations + 16-byte `SecureRandom` salt) in `EncryptedSharedPreferences` (`AES256_GCM`).
-   - `MainActivity.onStop()` re-arms lock/disguise unless `securityManager.consumeSuppressBackgroundLock()` was set prior to launching SAF picker or system permission/tile dialogs.
-   - `CorvynApplication.onCreate()` calls `LauncherIconController.syncLauncherIcon` so launcher alias state always matches `prefs.current`.
+   - Runs on `HandlerThread("CorvynGMotion")` using monotonic hardware `event.timestamp` and 20 ms sensor FIFO batching.
+   - **Double Twist** (`TYPE_GYROSCOPE` Y-axis), **Shake** (`TYPE_LINEAR_ACCELERATION` / high-pass accelerometer), and **Double Back Tap** (`TYPE_ACCELEROMETER` Z-axis + gyro stillness gate).
+   - **Haptics:** Full-amplitude (`255`) double-thump waveform (`VibrationAttributes.USAGE_NOTIFICATION`).
+   - **Battery Guard:** Unregisters sensors on `ACTION_SCREEN_OFF` when `gestureOnlyScreenOn == true`.
+5. **Security, Disguise, Recents & No-Dial Hidden Access (`security/SecurityManager.kt`, `util/LauncherIconController.kt`, `ui/MainActivity.kt`):**
+   - PBKDF2-HMAC-SHA256 (`50,000` iterations on `Dispatchers.Default`, fast cached `hasPassword` lookup so cold start avoids synchronous `MasterKey` init).
+   - `MainActivity` re-arms Disguise/Lock in `onUserLeaveHint()` (before Recents snapshot), `onStop()`, and `onCreate`/`onNewIntent` whenever `FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY` is present; clears stale `suppressNextLock` on `onResume()`.
+   - `SecurityAuthForQSActivity` uses `FLAG_SECURE` and transient credential verification (never leaves `MainActivity`'s vault unlocked).
+   - `LauncherIconController` keeps `.launcher.calendar` active when both `Calendar Disguise` and `Hide launcher icon` are enabled on Android 10+ so Android OS never synthesizes a `"Corvyn"` `AppDetailsActivity` fallback; `QS_TILE_PREFERENCES` includes `CATEGORY_DEFAULT` so tile long-press resolves directly to `MainActivity`.
+   - Both `OpenCorvynQSTileService` and `CorvynQSTileService` dynamically mask their labels as `"Calendar"` while Calendar Disguise is active.
    - **Calendar Disguise (`CalendarDisguiseScreen.kt`):** Exit via **long-pressing the Year number** OR **tapping the Year number 5 times**.
-   - **Hidden Launcher Icon Access (No Dialing Needed):**
-     - `OpenCorvynQSTileService` (dedicated 1-tap Quick Settings tile, addable in-app via `StatusBarManager.requestAddTileService` on Android 13+)
-     - Long-press `CorvynQSTileService` (`QS_TILE_PREFERENCES`)
-     - `StealthOpenWidget` (1×1 home screen quick-open widget)
-     - Backup secret dialer code `*#*#267896#*#*` (`DialerReceiver`)
+   - **Hidden Launcher Icon Access:** `OpenCorvynQSTileService`, long-press `CorvynQSTileService`, `StealthOpenWidget`, and backup dialer code `*#*#267896#*#*`.
 
 ---
 

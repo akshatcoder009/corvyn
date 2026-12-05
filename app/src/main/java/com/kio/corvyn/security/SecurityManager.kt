@@ -56,6 +56,12 @@ class SecurityManager(private val prefs: CorvynPrefs) {
         suppressNextLock = true
     }
 
+    fun isSuppressingBackgroundLock(): Boolean = suppressNextLock
+
+    fun clearSuppressBackgroundLock() {
+        suppressNextLock = false
+    }
+
     fun consumeSuppressBackgroundLock(): Boolean {
         val current = suppressNextLock
         suppressNextLock = false
