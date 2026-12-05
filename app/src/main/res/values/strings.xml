@@ -5,6 +5,8 @@
     <string name="widget_toggle_label">Corvyn Toggle</string>
     <string name="widget_open_label">Corvyn Quick Open</string>
     <string name="app_name_calendar">Calendar</string>
+    <string name="key_service_label">Corvyn Volume Key Mapper</string>
+    <string name="key_service_description">Lets Corvyn detect your configured Volume key shortcuts (such as pressing Volume Up + Volume Down together) from anywhere on your device to hide or unhide files.</string>
     <string name="motto">Hunting alone in the starless night.</string>
     <string name="visible_status">Visible</string>
     <string name="hidden_status">Hidden</string>

@@ -43,8 +43,8 @@ import com.kio.corvyn.ui.theme.LocalReducedMotion
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.PI
-import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * Hardware-cached, zero-allocation monochrome Corvyn crest.
@@ -507,9 +507,9 @@ fun NiagaraRidgeBackdrop(
                             val m = motes[i]
                             val rawY = (m.ySeed - t * m.speed) % 1f
                             val ny = if (rawY < 0f) rawY + 1f else rawY
-                            val nx = (m.xSeed + sin((t * 0.55f + i).toDouble()).toFloat() * m.driftAmp)
+                            val nx = (m.xSeed + sin(t * 0.55f + i.toFloat()) * m.driftAmp)
                                 .coerceIn(0.05f, 0.98f)
-                            val edgeFade = (sin(ny * PI)).toFloat().pow(0.75f)
+                            val edgeFade = sqrt(sin(ny * PI.toFloat()).coerceAtLeast(0f))
                             drawCircle(
                                 color = highlightColor.copy(alpha = m.alpha * edgeFade * stealthDim * moteAlphaScale),
                                 radius = m.radius * density,

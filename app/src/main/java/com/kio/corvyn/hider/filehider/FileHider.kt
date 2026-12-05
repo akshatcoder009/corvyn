@@ -270,7 +270,7 @@ class ObfuscateFileHider(
         val file = path.toFile()
         val mtime = file.lastModified()
         RandomAccessFile(file, "rw").use { raf ->
-            val buf = ByteArray(1024)
+            val buf = ByteArray(65_536)
             var offset = 0L
             while (true) {
                 raf.seek(offset)

@@ -15,23 +15,16 @@ enum class ThemeMode(val id: String, val displayName: String) {
     AUTO_BATTERY("battery", "When Battery Saver is On")
 }
 
-enum class GestureAction(val id: String, val displayName: String) {
+enum class KeyMappingAction(val id: String, val displayName: String) {
     DISABLED("disabled", "Off"),
-    TOGGLE("toggle", "Toggle Hide / Unhide"),
     HIDE("hide", "Hide Files"),
     UNHIDE("unhide", "Unhide Files")
 }
 
-enum class GestureSensitivity(val id: String, val displayName: String) {
-    LOW("low", "Low (Firm)"),
-    MEDIUM("medium", "Medium (Balanced)"),
-    HIGH("high", "High (Light)")
-}
-
-enum class GestureType(val displayName: String, val hint: String) {
-    DOUBLE_TWIST("Double Twist", "Twist your wrist briskly back and forth twice"),
-    SHAKE("Shake", "Give your phone a quick double chop or shake"),
-    BACK_TAP("Double Back Tap", "Tap the back of your phone twice firmly")
+enum class KeyTriggerType(val displayName: String, val hint: String) {
+    VOL_BOTH("Volume Up + Down", "Press both Volume Up and Volume Down simultaneously"),
+    VOL_UP_DOUBLE("Double-Press Volume Up", "Click Volume Up twice quickly"),
+    VOL_DOWN_DOUBLE("Double-Press Volume Down", "Click Volume Down twice quickly")
 }
 
 data class CorvynSettingsState(
@@ -50,28 +43,31 @@ data class CorvynSettingsState(
     val hasPassword: Boolean = false,
     val enableBiometricAuth: Boolean = false,
     val enableDisguise: Boolean = false,
-    val disableSecurityWhenUnhidden: Boolean = false,
     val hideLauncherIcon: Boolean = false,
     val blockScreenshots: Boolean = false,
     val hideFromRecents: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.DARK,
     val enableDynamicColor: Boolean = false,
     val disableToasts: Boolean = false,
-    val twistAction: GestureAction = GestureAction.DISABLED,
-    val shakeAction: GestureAction = GestureAction.DISABLED,
-    val backTapAction: GestureAction = GestureAction.DISABLED,
-    val gestureSensitivity: GestureSensitivity = GestureSensitivity.MEDIUM,
-    val gestureOnlyScreenOn: Boolean = true,
-    val gestureRequireUnlock: Boolean = false,
-    val gestureHapticFeedback: Boolean = true
+    val volBothAction: KeyMappingAction = KeyMappingAction.DISABLED,
+    val volUpDoubleAction: KeyMappingAction = KeyMappingAction.DISABLED,
+    val volDownDoubleAction: KeyMappingAction = KeyMappingAction.DISABLED,
+    val keyMappingRequireUnlock: Boolean = false,
+    val keyMappingHapticFeedback: Boolean = true
 ) {
-    val hasAnyGestureEnabled: Boolean
-        get() = twistAction != GestureAction.DISABLED ||
-            shakeAction != GestureAction.DISABLED ||
-            backTapAction != GestureAction.DISABLED
+    val hasAnyKeyMappingEnabled: Boolean
+        get() = volBothAction != KeyMappingAction.DISABLED ||
+            volUpDoubleAction != KeyMappingAction.DISABLED ||
+            volDownDoubleAction != KeyMappingAction.DISABLED
 
-    val activeGestureCount: Int
-        get() = listOf(twistAction, shakeAction, backTapAction).count { it != GestureAction.DISABLED }
+    val activeKeyMappingCount: Int
+        get() {
+            var count = 0
+            if (volBothAction != KeyMappingAction.DISABLED) count++
+            if (volUpDoubleAction != KeyMappingAction.DISABLED) count++
+            if (volDownDoubleAction != KeyMappingAction.DISABLED) count++
+            return count
+        }
 }
 
 data class FolderEntry(

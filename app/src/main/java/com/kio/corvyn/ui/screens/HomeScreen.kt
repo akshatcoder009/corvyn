@@ -29,9 +29,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoMode
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
-import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -95,7 +95,7 @@ fun HomeScreen(
     onToggleHide: () -> Unit,
     onOpenSetHideFiles: () -> Unit,
     onToggleAutoHideNewFiles: () -> Unit,
-    onOpenGestures: () -> Unit,
+    onOpenKeyMapping: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
     val reducedMotion = LocalReducedMotion.current
@@ -370,17 +370,17 @@ fun HomeScreen(
                         )
 
                         NiagaraActionRow(
-                            icon = Icons.Rounded.Sensors,
-                            title = "G-Motion Gestures",
-                            trailingMeta = if (state.activeGestureCount == 0) {
+                            icon = Icons.Rounded.Keyboard,
+                            title = "Volume Key Mapping",
+                            trailingMeta = if (state.activeKeyMappingCount == 0) {
                                 "Off"
                             } else {
-                                "${state.activeGestureCount} active"
+                                "${state.activeKeyMappingCount} active"
                             },
                             cascadeClockProvider = { ladderClock.value },
                             cascadeStartMs = 330f,
                             animateEntrance = shouldAnimateEntrance,
-                            onClick = onOpenGestures
+                            onClick = onOpenKeyMapping
                         )
 
                         NiagaraActionRow(

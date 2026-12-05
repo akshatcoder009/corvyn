@@ -1,11 +1,11 @@
 # Corvyn
 
-A minimal, Niagara Launcher-inspired Android **File Vault** crafted by **kio** with **Kotlin**, **Jetpack Compose**, **Material Design 3**, hardware **G-Motion Gestures**, and real-time automatic folder protection.
+A minimal, Niagara Launcher-inspired Android **File Vault** crafted by **kio** with **Kotlin**, **Jetpack Compose**, **Material Design 3**, global **Volume Key Mapping**, and real-time automatic folder protection.
 
 - **Package ID:** `com.kio.corvyn`
-- **Version:** `1.1.0` (`versionCode = 2`)
+- **Version:** `1.2.0` (`versionCode = 3`)
 - **Min / Compile / Target SDK:** `26` / `34` / `34`
-- **Prebuilt APK:** [`release/Corvyn.apk`](release/Corvyn.apk) (`1.95 MB`, R8 Full Mode minified, `en`-only resources, debug-signed for direct ADB / sideload install)
+- **Prebuilt APK:** [`release/Corvyn.apk`](release/Corvyn.apk) (`1.93 MB`, R8 Full Mode minified, `en`-only resources, debug-signed for direct ADB / sideload install)
 
 ---
 
@@ -15,7 +15,7 @@ A minimal, Niagara Launcher-inspired Android **File Vault** crafted by **kio** w
 - **Apple-Inspired Every-Launch Splash & Hero Crest Morph (`CorvynIntroOverlay`):** Precision `PathMeasure` outline-to-crest draw, eye gleam halo, optical tracking `"Corvyn"` + `"by kio"` reveal, and diagonal titanium sheen sweep—followed by an arched hero flight of the crest straight into the Home header alongside an Apple ladder wave.
 - **Living Emblem (`CorvynMinimalLogo`):** Always subtly alive with ambient hover/breathing, periodic eye blinks, diagonal metallic silver sheen sweeps (`BlendMode.SrcAtop`), radial pulse halo, and interactive spring flap + expanding pulse ring + haptic detent on tap.
 - **Monochrome Dark & Crisp Light Canvas (`NiagaraRidgeBackdrop`):** Pre-cached radial mist washes, drifting motes, and sculpted Niagara mountain ridges over `MaterialTheme.colorScheme.surface` (`#07080B` Dark / `#F7F8FB` Light) for high-contrast readability and near-zero processing cost even under Battery Saver.
-- **Apple-Fluid Micro-Interactions (`CorvynControls` & `CorvynMotion`):** Elastic squircle row touch with subtle specular glow (`niagaraRowTouch`), liquid pill-stretch `CorvynBouncySwitch` with outer halo, spring-detent `CorvynBouncyFilterChip` & `CorvynBouncyIconButton`, Dynamic Island pill `animateContentSize`, icon hops on state changes, expanding radar & shockwave rings in `GesturesScreen`, deterministic stacked depth `NavHost` transitions, and `ladderItem` stagger waves with `ANIMATOR_DURATION_SCALE` support.
+- **Apple-Fluid Micro-Interactions (`CorvynControls` & `CorvynMotion`):** Elastic squircle row touch with subtle specular glow (`niagaraRowTouch`), liquid pill-stretch `CorvynBouncySwitch` with outer halo, spring-detent `CorvynBouncyFilterChip` & `CorvynBouncyIconButton`, Dynamic Island pill `animateContentSize`, icon hops on state changes, expanding radar & shockwave rings in `KeyMappingScreen`, deterministic stacked depth `NavHost` transitions, and `ladderItem` stagger waves with `ANIMATOR_DURATION_SCALE` support.
 - **Theme Options:** Follow System, Always Dark, Always Light, At Night, Battery Saver, and Material You Dynamic Color (Android 12+).
 
 ### 2. File Hiding & Auto-Hide New Files
@@ -24,12 +24,11 @@ A minimal, Niagara Launcher-inspired Android **File Vault** crafted by **kio** w
 - **Chmod Mode (Root):** Instant `chmod -R 0` / `2770` via `su`.
 - **Automatic New-File Hiding (`FolderWatchManager`):** Recursive `FileObserver` monitors hidden folders while the vault is hidden and automatically hides any newly added, copied, or moved files/subfolders (debounced `450 ms`, skipping in-progress `.pending-*` / `.tmp` files).
 
-### 3. G-Motion Hardware Gestures
-- **Double Twist:** Moto-style 3-reversal wrist twist (`TYPE_GYROSCOPE` Y-axis).
-- **Shake:** Multi-peak chop/shake detection (`TYPE_LINEAR_ACCELERATION` / high-pass `TYPE_ACCELEROMETER`).
-- **Double Back Tap:** `100 Hz` perpendicular Z-axis impulse detector gated by gyroscope stillness.
-- **Per-Gesture Actions:** Assign each gesture independently to **Off**, **Toggle Hide / Unhide**, **Hide Files**, or **Unhide Files**.
-- **Live Gesture Tester & Crisp Haptics:** Test all 3 gestures live in-app with full-amplitude (`255`) double-thump haptic feedback and battery-saving screen-off sensor pause.
+### 3. Global Volume Key Mapping
+- **Simultaneous Volume Up + Volume Down:** Click both volume buttons together to trigger an action anywhere on your phone.
+- **Double-Press Volume Up / Double-Press Volume Down:** Map rapid double-clicks on either volume key independently.
+- **Explicit Actions Only (No Toggle):** Each shortcut can only be assigned to **Off**, **Hide Files**, or **Unhide Files** so state changes are deterministic.
+- **Works Inside & Outside the App:** Powered by a lightweight `AccessibilityService` (`CorvynKeyAccessibilityService` with `flagRequestFilterKeyEvents`), plus an automatic in-app fallback, Live Key Tester pad, optional password/biometric unlock gate, and crisp haptic confirmation.
 
 ### 4. Security, Stealth & Easy No-Dial Access
 - **App Lock:** PBKDF2-HMAC-SHA256 password stored in `EncryptedSharedPreferences` (`AES256_GCM`) + `BiometricPrompt` fingerprint/face unlock.
@@ -67,7 +66,8 @@ adb shell am start -n com.kio.corvyn/.ui.MainActivity
 
 ## Required Android Permissions
 1. **All Files Access (`MANAGE_EXTERNAL_STORAGE`):** Required for hiding/restoring files in selected local folders.
-2. **Notifications (`POST_NOTIFICATIONS`, Android 13+):** Keeps the background service alive for Quick Hide, auto-hiding new files, and background G-Motion gestures.
-3. **Biometric (`USE_BIOMETRIC`, optional):** Enables fingerprint/face unlock on the lock gate.
-4. **Vibrate (`VIBRATE`):** Delivers crisp haptic confirmation on G-Motion gesture detection.
-5. **Boot Completed (`RECEIVE_BOOT_COMPLETED`):** Resumes background folder watching and G-Motion monitoring after device reboot.
+2. **Notifications (`POST_NOTIFICATIONS`, Android 13+):** Keeps the background service alive for Quick Hide and automatic new-file protection.
+3. **Accessibility Service (`BIND_ACCESSIBILITY_SERVICE`, optional):** Lets Corvyn detect mapped Volume key shortcuts (`Vol Up + Vol Down`, `2× Vol Up`, `2× Vol Down`) anywhere on the device.
+4. **Biometric (`USE_BIOMETRIC`, optional):** Enables fingerprint/face unlock on the lock gate.
+5. **Vibrate (`VIBRATE`):** Delivers crisp haptic confirmation when mapped volume shortcuts fire.
+6. **Boot Completed (`RECEIVE_BOOT_COMPLETED`):** Resumes Quick Hide notification and background folder watching after device reboot.

@@ -4,6 +4,33 @@ All notable milestones and builds for **Corvyn** (`com.kio.corvyn`) are recorded
 
 ---
 
+## [1.2.0] — 2026-12-06
+
+### Stealth, Calendar Disguise, Quick Tile & Recents Bug Fixes
+1. **Quick Tile / Re-Entry Bypassing Calendar Disguise & Password (`MainActivity.kt`, `OpenCorvynQSTileService.kt`, `StealthOpenWidget.kt`, `DialerReceiver.kt`, `QuickHideService.kt`):**
+   - **Found:** `MainActivity` uses `launchMode="singleTask"`, and `onNewIntent()` only checked `FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY`. Launching from the Quick Settings tile (`OpenCorvynQSTileService`), long-pressing the Hide/Unhide tile (`QS_TILE_PREFERENCES`), tapping the widget, or using the dialer code while the task was paused (e.g., notification shade pulled down) or excluded from Recents delivered `onNewIntent()` without re-arming `lockAndDisguise()`, opening straight into the Vault.
+   - **Fixed:** `MainActivity.onNewIntent()` now unconditionally clears `suppressNextLock`, calls `lockAndDisguise()`, increments `bootEpoch`, and refreshes privacy flags; `OpenCorvynQSTileService.onClick()` also pre-arms `lockAndDisguise()` and passes `EXTRA_FORCE_DISGUISE_GATE`; `onUserLeaveHint()` always locks regardless of which stealth flags are active.
+2. **All-Stealth-Toggles Clash (`CorvynModels.kt`, `CorvynPrefs.kt`, `SecurityManager.kt`, `LauncherIconController.kt`, `SettingsScreen.kt`):**
+   - **Found:** Enabling all toggles under *Security & Stealth* turned on `disableSecurityWhenUnhidden`, which silently bypassed Calendar Disguise, App Lock Password, Launcher Icon Disguise (causing Android 10+ to fall back to a synthetic `"Corvyn"` App Info icon), and Quick Tile Disguise whenever the vault was unhidden.
+   - **Fixed:** Removed `disableSecurityWhenUnhidden` and cleaned up legacy preference keys on upgrade so Calendar Disguise, App Password, Hide Launcher Icon, Block Screenshots, and Hide from Recents always work together without clashing.
+3. **Vault Flash During Re-Lock & Recents / Task Metadata Leaks (`MainActivity.kt`, `Motion.kt`, `SecurityAuthForQSActivity`, `AndroidManifest.xml`, `OpenCorvynQSTileService.kt`, `CorvynQSTileService.kt`):**
+   - **Found:** `AnimatedContent` faded out the Vault over ~190 ms when re-arming `DISGUISE`/`LOCK`; `SecurityAuthForQSActivity` shared `MainActivity`'s task affinity; Quick Tiles kept the raven icon and `SettingsScreen` hardcoded `"Open Corvyn"` in the Add Tile prompt; and `MainActivity`'s Recents task description exposed `"Corvyn"` even when Calendar Disguise was active.
+   - **Fixed:** Made re-lock transitions (`VAULT -> DISGUISE` / `LOCK`) instant (`EnterTransition.None togetherWith ExitTransition.None`), isolated `SecurityAuthForQSActivity` with `android:taskAffinity=""`, added dynamic `R.drawable.ic_qs_calendar` Quick Tile icon + `"Calendar"` task description (`setTaskDescription`), and added a 15-second TTL + `onScreenOff()` wipe for `suppressNextLock` (`AutoHideScheduler.kt`).
+
+### Removed G-Motion Gestures & Added Global Volume Key Mapping
+- **Removed Every Gesture:** Deleted `GMotionDetector.kt`, `GMotionCoordinator.kt`, `GesturesScreen.kt`, and all motion sensor listeners, preferences, and background sensor wakeups.
+- **Added System-Wide Volume Key Mapping (`KeyMappingDetector.kt`, `KeyMappingCoordinator.kt`, `CorvynKeyAccessibilityService.kt`, `KeyMappingScreen.kt`):**
+  - Powered by a lightweight `AccessibilityService` (`flagRequestFilterKeyEvents`, zero screen-content reading) so mapped Volume shortcuts work everywhere — inside or outside Corvyn — plus an automatic in-app `MainActivity.dispatchKeyEvent` fallback.
+  - Supports **Simultaneous Volume Up + Volume Down**, **Double-Press Volume Up**, and **Double-Press Volume Down**.
+  - Strictly provides **Off**, **Hide Files**, and **Unhide Files** actions (**no Toggle option**) with optional unlock verification, crisp double-thump haptic feedback, and a **Live Key Tester** pad.
+
+### Performance & Efficiency Optimizations + Stress Testing
+- **I/O & Main Thread:** Increased `ObfuscateFileHider.invertWholeFile` buffer from `1 KB` to `64 KB` (64× fewer syscalls on large text files); moved password removal (`prefs.setPassword(null)`) off the Main UI thread; eliminated idle foreground `QuickHideService` notifications/wakeups when neither Quick Hide notification nor `FolderWatchManager` is needed.
+- **Rendering:** Replaced `Float.pow(0.75f)` and Double boxing in `NiagaraArtwork.kt` with `sqrt(sin(Float))` and pre-remembered sheen gradient colors in `CorvynIntro.kt`.
+- **Stress Testing & Verification:** Caught and fixed a first-boot `lastAnyTriggerMs == 0L` cooldown bug via `CorvynStressTest` (6 JUnit4 tests including 10,000 randomized key-event sequences), passed `testReleaseUnitTest` + `lintVitalRelease` + `assembleRelease` (`1.93 MB`), and verified 24× rapid ADB entry cycles on Motorola Edge 20 (Android 13) with `27.6 MB` PSS, 1 active activity, `"Calendar"` task description, and zero `AndroidRuntime:E` crashes.
+
+---
+
 ## [1.1.0] — 2026-12-06
 
 ### Bugs Found & Fixed (Full Stealth Stress-Test & Device Audit)

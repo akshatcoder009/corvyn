@@ -40,6 +40,7 @@ object AutoHideScheduler {
                 val state = prefs.current
                 when (intent.action) {
                     Intent.ACTION_SCREEN_OFF -> {
+                        CorvynApplication.instance.securityManager.onScreenOff()
                         if (state.enableAutoHide && !state.isHidden) {
                             scheduleAutoHide(ctx, state.autoHideDelayMinutes)
                         }

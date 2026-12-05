@@ -2,8 +2,8 @@ package com.kio.corvyn
 
 import android.app.Application
 import com.kio.corvyn.data.CorvynPrefs
-import com.kio.corvyn.gesture.GMotionCoordinator
 import com.kio.corvyn.hider.HiderEngine
+import com.kio.corvyn.key.KeyMappingCoordinator
 import com.kio.corvyn.security.SecurityManager
 import com.kio.corvyn.service.AutoHideScheduler
 import com.kio.corvyn.service.FolderWatchManager
@@ -20,7 +20,7 @@ class CorvynApplication : Application() {
         private set
     lateinit var folderWatchManager: FolderWatchManager
         private set
-    lateinit var gMotionCoordinator: GMotionCoordinator
+    lateinit var keyMappingCoordinator: KeyMappingCoordinator
         private set
 
     override fun onCreate() {
@@ -30,12 +30,11 @@ class CorvynApplication : Application() {
         hiderEngine = HiderEngine(this, prefs)
         securityManager = SecurityManager(prefs)
         folderWatchManager = FolderWatchManager(prefs, hiderEngine)
-        gMotionCoordinator = GMotionCoordinator(this, prefs, hiderEngine, securityManager)
+        keyMappingCoordinator = KeyMappingCoordinator(this, prefs, hiderEngine, securityManager)
         AutoHideScheduler.registerScreenReceiver(this, prefs)
-        gMotionCoordinator.registerScreenReceiver()
         LauncherIconController.syncLauncherIcon(this, prefs.current)
         QuickHideService.syncWithState(this, prefs.current)
-        gMotionCoordinator.syncSensors()
+        keyMappingCoordinator.syncConfig()
         if (prefs.current.isHidden && prefs.current.autoHideNewFiles) {
             hiderEngine.hideNewAdditionsAsync()
         }

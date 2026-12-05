@@ -1,8 +1,12 @@
 package com.kio.corvyn.ui
 
 import android.app.ActivityManager
+import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
+import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -12,7 +16,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -28,11 +31,13 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.kio.corvyn.CorvynApplication
+import com.kio.corvyn.R
 import com.kio.corvyn.security.SecurityManager
+import com.kio.corvyn.service.CorvynKeyAccessibilityService
 import com.kio.corvyn.ui.components.CorvynIntroOverlay
 import com.kio.corvyn.ui.screens.CalendarDisguiseScreen
-import com.kio.corvyn.ui.screens.GesturesScreen
 import com.kio.corvyn.ui.screens.HomeScreen
+import com.kio.corvyn.ui.screens.KeyMappingScreen
 import com.kio.corvyn.ui.screens.LockScreen
 import com.kio.corvyn.ui.screens.SetHideFilesScreen
 import com.kio.corvyn.ui.screens.SettingsScreen
@@ -50,7 +55,7 @@ private enum class GateStage {
 private object Routes {
     const val HOME = "home"
     const val FILES = "files"
-    const val GESTURES = "gestures"
+    const val KEY_MAPPING = "key_mapping"
     const val SETTINGS = "settings"
 }
 
@@ -64,7 +69,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        enforceRecentsDisguiseGuard(intent)
+        enforceEntryGate(intent, freshStart = savedInstanceState == null)
         applyWindowPrivacyFlags()
 
         setContent {
@@ -73,11 +78,11 @@ class MainActivity : FragmentActivity() {
             val disguiseDismissed by app.securityManager.disguiseDismissed.collectAsState()
             var gateRefreshTick by remember { mutableIntStateOf(0) }
 
-            LaunchedEffect(state.blockScreenshots, state.hideFromRecents) {
+            LaunchedEffect(state.blockScreenshots, state.hideFromRecents, state.enableDisguise) {
                 applyWindowPrivacyFlags()
             }
 
-            val stage = remember(state, unlocked, disguiseDismissed, gateRefreshTick) {
+            val stage = remember(state.enableDisguise, state.hasPassword, unlocked, disguiseDismissed, gateRefreshTick) {
                 when {
                     app.securityManager.isDisguiseNeeded() -> GateStage.DISGUISE
                     app.securityManager.isUnlockRequired() -> GateStage.LOCK
@@ -102,7 +107,11 @@ class MainActivity : FragmentActivity() {
                     Box(modifier = Modifier.fillMaxSize()) {
                         AnimatedContent(
                             targetState = stage,
-                            transitionSpec = { CorvynMotion.gateDepthTransform(reducedMotion) },
+                            transitionSpec = {
+                                val relocking = targetState == GateStage.DISGUISE ||
+                                    (targetState == GateStage.LOCK && initialState == GateStage.VAULT)
+                                CorvynMotion.gateDepthTransform(reducedMotion, relocking = relocking)
+                            },
                             label = "gateStage"
                         ) { currentStage ->
                             when (currentStage) {
@@ -169,7 +178,6 @@ class MainActivity : FragmentActivity() {
                                             if (reducedMotion) {
                                                 introHandoff.animateTo(1f, tween(90))
                                             } else {
-                                                // Critically damped zero-overshoot flight (never bounces back!)
                                                 introHandoff.animateTo(
                                                     targetValue = 1f,
                                                     animationSpec = tween(
@@ -194,7 +202,11 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        enforceRecentsDisguiseGuard(intent)
+        // Re-arm Disguise & Lock unconditionally on every Quick Tile / Widget / Launcher / Recents re-entry
+        app.securityManager.clearSuppressBackgroundLock()
+        app.securityManager.lockAndDisguise()
+        bootEpoch++
+        applyWindowPrivacyFlags()
     }
 
     override fun onResume() {
@@ -209,12 +221,9 @@ class MainActivity : FragmentActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        // Re-arm Calendar Disguise & App Lock BEFORE Android snapshots the task for Recents!
+        // Re-arm Calendar Disguise & App Lock BEFORE Android snapshots the task for Recents
         if (!isChangingConfigurations && !app.securityManager.isSuppressingBackgroundLock()) {
-            val state = app.prefs.current
-            if (state.enableDisguise || state.hideFromRecents) {
-                app.securityManager.lockAndDisguise()
-            }
+            app.securityManager.lockAndDisguise()
         }
     }
 
@@ -226,12 +235,22 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun enforceRecentsDisguiseGuard(launchIntent: Intent?) {
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // Fallback for in-app key detection when Accessibility Service is not yet enabled
+        if (!CorvynKeyAccessibilityService.isServiceConnected.value &&
+            app.keyMappingCoordinator.onKeyEvent(event)
+        ) {
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun enforceEntryGate(launchIntent: Intent?, freshStart: Boolean) {
         val fromRecents = ((launchIntent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
-        val state = app.prefs.current
-        if (fromRecents && (state.hideFromRecents || state.enableDisguise || state.hasPassword)) {
+        val explicitEntry = launchIntent?.getBooleanExtra(EXTRA_FORCE_DISGUISE_GATE, false) == true
+        if (freshStart || fromRecents || explicitEntry) {
+            app.securityManager.clearSuppressBackgroundLock()
             app.securityManager.lockAndDisguise()
-            bootEpoch++
         }
     }
 
@@ -242,14 +261,47 @@ class MainActivity : FragmentActivity() {
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
+
+        val label = if (state.enableDisguise) getString(R.string.app_name_calendar) else getString(R.string.app_name)
+        val iconRes = if (state.enableDisguise) R.mipmap.ic_launcher_calendar else R.mipmap.ic_launcher
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                setTaskDescription(
+                    ActivityManager.TaskDescription.Builder()
+                        .setLabel(label)
+                        .setIcon(iconRes)
+                        .build()
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                setTaskDescription(
+                    ActivityManager.TaskDescription(
+                        label,
+                        BitmapFactory.decodeResource(resources, iconRes)
+                    )
+                )
+            }
+        }
+
         val am = getSystemService(ACTIVITY_SERVICE) as? ActivityManager
         am?.appTasks?.forEach { task ->
             runCatching { task.setExcludeFromRecents(state.hideFromRecents) }
         }
     }
+
+    companion object {
+        const val EXTRA_FORCE_DISGUISE_GATE = "com.kio.corvyn.FORCE_DISGUISE_GATE"
+
+        fun createStealthEntryIntent(context: Context): Intent {
+            return Intent(context, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                putExtra(EXTRA_FORCE_DISGUISE_GATE, true)
+            }
+        }
+    }
 }
 
-@Composable
+@androidx.compose.runtime.Composable
 private fun CorvynNavHost(
     app: CorvynApplication,
     introHandoffProvider: () -> Float,
@@ -286,16 +338,16 @@ private fun CorvynNavHost(
                         app.hiderEngine.hideNewAdditionsAsync()
                     }
                 },
-                onOpenGestures = { navController.navigate(Routes.GESTURES) },
+                onOpenKeyMapping = { navController.navigate(Routes.KEY_MAPPING) },
                 onOpenSettings = { navController.navigate(Routes.SETTINGS) }
             )
         }
 
-        composable(Routes.GESTURES) {
-            GesturesScreen(
+        composable(Routes.KEY_MAPPING) {
+            KeyMappingScreen(
                 state = state,
                 prefs = app.prefs,
-                coordinator = app.gMotionCoordinator,
+                coordinator = app.keyMappingCoordinator,
                 onSyncSurfaces = { app.hiderEngine.syncSystemSurfaces() },
                 onBack = { navController.popBackStack() }
             )
@@ -317,7 +369,7 @@ private fun CorvynNavHost(
                 onSyncSurfaces = { app.hiderEngine.syncSystemSurfaces() },
                 onForceUnhide = { app.hiderEngine.forceUnhideAsync() },
                 onUpdateScreenshotBlock = onApplyPrivacyFlags,
-                onOpenGestures = { navController.navigate(Routes.GESTURES) },
+                onOpenKeyMapping = { navController.navigate(Routes.KEY_MAPPING) },
                 onBack = { navController.popBackStack() }
             )
         }

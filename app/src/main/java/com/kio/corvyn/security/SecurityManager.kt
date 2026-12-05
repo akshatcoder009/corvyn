@@ -1,6 +1,7 @@
 package com.kio.corvyn.security
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
@@ -18,18 +19,18 @@ class SecurityManager(private val prefs: CorvynPrefs) {
     private val _disguiseDismissed = MutableStateFlow(false)
     val disguiseDismissed: StateFlow<Boolean> = _disguiseDismissed.asStateFlow()
 
+    /**
+     * Calendar Disguise is ALWAYS required first whenever enableDisguise is active.
+     */
     fun isDisguiseNeeded(): Boolean {
-        val state = prefs.current
-        if (!state.enableDisguise) return false
-        if (state.disableSecurityWhenUnhidden && !state.isHidden) return false
-        return !_disguiseDismissed.value
+        return prefs.current.enableDisguise && !_disguiseDismissed.value
     }
 
+    /**
+     * App Password Lock is ALWAYS required whenever a password is configured.
+     */
     fun isUnlockRequired(): Boolean {
-        val state = prefs.current
-        if (!state.hasPassword) return false
-        if (state.disableSecurityWhenUnhidden && !state.isHidden) return false
-        return !_unlocked.value
+        return prefs.current.hasPassword && !_unlocked.value
     }
 
     fun dismissDisguise() {
@@ -50,22 +51,30 @@ class SecurityManager(private val prefs: CorvynPrefs) {
     }
 
     @Volatile
-    private var suppressNextLock: Boolean = false
+    private var suppressLockUntilElapsedMs: Long = 0L
 
-    fun suppressNextBackgroundLock() {
-        suppressNextLock = true
+    fun suppressNextBackgroundLock(ttlMs: Long = SUPPRESS_TTL_MS) {
+        suppressLockUntilElapsedMs = SystemClock.elapsedRealtime() + ttlMs
     }
 
-    fun isSuppressingBackgroundLock(): Boolean = suppressNextLock
+    fun isSuppressingBackgroundLock(): Boolean {
+        val until = suppressLockUntilElapsedMs
+        if (until == 0L) return false
+        if (SystemClock.elapsedRealtime() > until) {
+            suppressLockUntilElapsedMs = 0L
+            return false
+        }
+        return true
+    }
 
     fun clearSuppressBackgroundLock() {
-        suppressNextLock = false
+        suppressLockUntilElapsedMs = 0L
     }
 
     fun consumeSuppressBackgroundLock(): Boolean {
-        val current = suppressNextLock
-        suppressNextLock = false
-        return current
+        val active = isSuppressingBackgroundLock()
+        suppressLockUntilElapsedMs = 0L
+        return active
     }
 
     fun lockAndDisguise() {
@@ -73,7 +82,14 @@ class SecurityManager(private val prefs: CorvynPrefs) {
         _disguiseDismissed.value = false
     }
 
+    fun onScreenOff() {
+        clearSuppressBackgroundLock()
+        lockAndDisguise()
+    }
+
     companion object {
+        private const val SUPPRESS_TTL_MS = 15_000L
+
         fun isBiometricAvailable(context: Context): Boolean {
             val bm = BiometricManager.from(context)
             return bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) ==

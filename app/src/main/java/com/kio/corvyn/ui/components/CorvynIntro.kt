@@ -160,6 +160,16 @@ fun CorvynIntroOverlay(
             }
         }
 
+        val sheenColors = remember {
+            listOf(
+                Color.Transparent,
+                Color.White.copy(alpha = 0.38f),
+                Color.White.copy(alpha = 0.68f),
+                Color.White.copy(alpha = 0.38f),
+                Color.Transparent
+            )
+        }
+
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
@@ -185,16 +195,9 @@ fun CorvynIntroOverlay(
                             val bandWidth = size.width * 0.34f
                             val startX = s * (size.width + bandWidth) - bandWidth
                             val slant = size.height * 0.28f
-                            val sheenHighlight = if (isDark) Color.White else Color(0xFFFFFFFF)
                             drawRect(
                                 brush = Brush.linearGradient(
-                                    colors = listOf(
-                                        Color.Transparent,
-                                        sheenHighlight.copy(alpha = 0.38f),
-                                        sheenHighlight.copy(alpha = 0.68f),
-                                        sheenHighlight.copy(alpha = 0.38f),
-                                        Color.Transparent
-                                    ),
+                                    colors = sheenColors,
                                     start = Offset(startX, 0f),
                                     end = Offset(startX + bandWidth, slant)
                                 ),

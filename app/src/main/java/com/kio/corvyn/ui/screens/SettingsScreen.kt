@@ -46,13 +46,12 @@ import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.ScreenshotMonitor
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -129,7 +128,7 @@ fun SettingsScreen(
     onSyncSurfaces: () -> Unit,
     onForceUnhide: () -> Unit,
     onUpdateScreenshotBlock: () -> Unit,
-    onOpenGestures: () -> Unit,
+    onOpenKeyMapping: () -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -187,18 +186,20 @@ fun SettingsScreen(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val sbm = context.getSystemService(StatusBarManager::class.java)
             if (sbm != null) {
+                val tileLabel = if (state.enableDisguise) "Calendar" else "Open Corvyn"
+                val tileIcon = if (state.enableDisguise) R.drawable.ic_qs_calendar else R.drawable.ic_qs_tile
                 CorvynApplication.instance.securityManager.suppressNextBackgroundLock()
                 sbm.requestAddTileService(
                     ComponentName(context, OpenCorvynQSTileService::class.java),
-                    "Open Corvyn",
-                    AndroidIcon.createWithResource(context, R.drawable.ic_qs_tile),
+                    tileLabel,
+                    AndroidIcon.createWithResource(context, tileIcon),
                     ContextCompat.getMainExecutor(context)
                 ) { result ->
                     scope.launch {
                         val msg = when (result) {
-                            StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> "\"Open Corvyn\" added to Quick Settings!"
-                            StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> "\"Open Corvyn\" tile is already in Quick Settings."
-                            else -> "You can add \"Open Corvyn\" anytime from Quick Settings edit."
+                            StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> "\"$tileLabel\" added to Quick Settings!"
+                            StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> "\"$tileLabel\" tile is already in Quick Settings."
+                            else -> "You can add \"$tileLabel\" anytime from Quick Settings edit."
                         }
                         snackbarHostState.showSnackbar(msg)
                     }
@@ -207,7 +208,8 @@ fun SettingsScreen(
             }
         }
         scope.launch {
-            snackbarHostState.showSnackbar("Swipe down Quick Settings, tap Edit, and drag in \"Open Corvyn\".")
+            val tileLabel = if (state.enableDisguise) "Calendar" else "Open Corvyn"
+            snackbarHostState.showSnackbar("Swipe down Quick Settings, tap Edit, and drag in \"$tileLabel\".")
         }
     }
 
@@ -286,20 +288,20 @@ fun SettingsScreen(
                     )
                 }
 
-                // SECTION: Quick Hide
+                // SECTION: Quick Hide & Key Mapping
                 Box(modifier = Modifier.ladderItem({ ladderClock.value }, startMs = 95f, durMs = 340f, riseDp = 16.dp, shiftXDp = 12.dp, animate = shouldAnimateLadder)) {
-                    SectionHeader("Quick Hide & Gestures")
+                    SectionHeader("Quick Hide & Key Mapping")
                 }
                 Column(modifier = Modifier.ladderItem({ ladderClock.value }, startMs = 125f, durMs = 340f, riseDp = 16.dp, shiftXDp = 12.dp, animate = shouldAnimateLadder)) {
                         SettingsNavRow(
-                            icon = Icons.Rounded.Sensors,
-                            title = "G-Motion Gestures",
-                            subtitle = if (state.activeGestureCount == 0) {
-                                "Double Twist, Shake, or Double Back Tap to hide/unhide"
+                            icon = Icons.Rounded.Keyboard,
+                            title = "Volume Key Mapping",
+                            subtitle = if (state.activeKeyMappingCount == 0) {
+                                "Map Vol Up + Down or 2× Vol clicks to Hide or Unhide"
                             } else {
-                                "${state.activeGestureCount} gesture(s) active · ${state.gestureSensitivity.displayName}"
+                                "${state.activeKeyMappingCount} volume shortcut(s) active"
                             },
-                            onClick = onOpenGestures
+                            onClick = onOpenKeyMapping
                         )
                         SettingsSwitchRow(
                             icon = Icons.Rounded.Notifications,
@@ -380,7 +382,7 @@ fun SettingsScreen(
                     SettingsSwitchRow(
                         icon = Icons.Rounded.CalendarMonth,
                         title = "App disguise (Calendar)",
-                        subtitle = "Disguise Corvyn as Calendar. Long-press Year (or tap 5×) to enter.",
+                        subtitle = "Always open Calendar first. Long-press Year (or tap 5×) to enter.",
                         checked = state.enableDisguise,
                         onCheckedChange = { enabled ->
                             if (enabled) {
@@ -389,16 +391,6 @@ fun SettingsScreen(
                                 prefs.setEnableDisguise(false)
                                 onSyncSurfaces()
                             }
-                        }
-                    )
-                    SettingsSwitchRow(
-                        icon = Icons.Rounded.Security,
-                        title = "Disable security when unhidden",
-                        subtitle = "Bypass disguise and app lock while privacy is visible.",
-                        checked = state.disableSecurityWhenUnhidden,
-                        onCheckedChange = {
-                            prefs.setDisableSecurityWhenUnhidden(it)
-                            onSyncSurfaces()
                         }
                     )
                     SettingsSwitchRow(
@@ -421,7 +413,7 @@ fun SettingsScreen(
                     )
                     SettingsNavRow(
                         icon = Icons.Rounded.DashboardCustomize,
-                        title = "Add \"Open Corvyn\" Quick Tile",
+                        title = if (state.enableDisguise) "Add \"Calendar\" Quick Tile" else "Add \"Open Corvyn\" Quick Tile",
                         subtitle = "1-tap access from notification shade even when launcher icon is hidden.",
                         onClick = { requestAddOpenCorvynTile() }
                     )
@@ -781,10 +773,12 @@ fun SettingsScreen(
                     if (state.hasPassword) {
                         TextButton(
                             onClick = {
-                                prefs.setPassword(null)
-                                prefs.setEnableBiometricAuth(false)
                                 showPasswordDialog = false
-                                scope.launch { snackbarHostState.showSnackbar("App lock password removed.") }
+                                scope.launch {
+                                    withContext(Dispatchers.Default) { prefs.setPassword(null) }
+                                    prefs.setEnableBiometricAuth(false)
+                                    snackbarHostState.showSnackbar("App lock password removed.")
+                                }
                             }
                         ) {
                             Text("Remove", color = MaterialTheme.colorScheme.error)
@@ -934,7 +928,8 @@ fun SettingsScreen(
                 appendLine("Auto-hide new files: ${state.autoHideNewFiles}")
                 appendLine("Hidden folders count: ${state.hideFilePaths.size}")
                 appendLine("App lock: ${state.hasPassword} | Disguise: ${state.enableDisguise}")
-                appendLine("Launcher icon hidden: ${state.hideLauncherIcon}")
+                appendLine("Launcher icon hidden: ${state.hideLauncherIcon} | Recents hidden: ${state.hideFromRecents}")
+                appendLine("Active key shortcuts: ${state.activeKeyMappingCount}")
             }
         }
         AlertDialog(

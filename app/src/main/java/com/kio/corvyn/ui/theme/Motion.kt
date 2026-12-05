@@ -129,7 +129,10 @@ object CorvynMotion {
             )
     }
 
-    fun gateDepthTransform(reducedMotion: Boolean): ContentTransform {
+    fun gateDepthTransform(reducedMotion: Boolean, relocking: Boolean = false): ContentTransform {
+        if (relocking) {
+            return EnterTransition.None togetherWith ExitTransition.None
+        }
         if (reducedMotion) return fadeIn(tween(90)) togetherWith fadeOut(tween(90))
         val enter = fadeIn(tween(340, delayMillis = 35, easing = AppleFluidOut)) +
             scaleIn(tween(440, easing = AppleWeightedOut), initialScale = 0.94f)

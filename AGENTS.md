@@ -6,7 +6,7 @@ This file gives any new coding agent, developer, or future session immediate ful
 
 ## 1. Identity & Scope
 - **App Name:** Corvyn (`com.kio.corvyn`)
-- **Purpose:** Minimal, Niagara Launcher-styled Android **File Vault** with real-time automatic new-file protection, **G-Motion hardware gestures** (Double Twist, Shake, Double Back Tap), and stealth access modes.
+- **Purpose:** Minimal, Niagara Launcher-styled Android **File Vault** with real-time automatic new-file protection, global **Volume Key Mapping** (`AccessibilityService`), and stealth access modes.
 - **Explicit Scope Boundaries (Do Not Re-Add Unless Requested):**
   - **No App Hiding:** Shizuku, Root AppHider, Dhizuku, DSM, and Xposed/XHide were intentionally removed. Corvyn focuses exclusively on **File Hiding**.
   - **No Panic Button Overlay:** Floating `SYSTEM_ALERT_WINDOW` panic button was intentionally removed.
@@ -55,17 +55,16 @@ Whenever **any** code, resource, UI, or behavior change is made to Corvyn:
    - **Chmod Mode (Root):** Runs `su` `chmod -R 0` / `2770` on `/data/media/...` via `RootShell`.
 3. **Auto-Hide Newly Added Files (`service/FolderWatchManager.kt`, `service/QuickHideService.kt`):**
    - Asynchronous recursive `FileObserver` (`syncWatching()` runs on `Dispatchers.IO`, zero UI-thread stalls) watching subdirectories up to depth 8 while `isHidden && autoHideNewFiles` is true; debounces `450 ms`.
-4. **G-Motion Hardware Gestures (`gesture/GMotionDetector.kt`, `gesture/GMotionCoordinator.kt`, `ui/screens/GesturesScreen.kt`):**
-   - Runs on `HandlerThread("CorvynGMotion")` using monotonic hardware `event.timestamp` and 20 ms sensor FIFO batching.
-   - **Double Twist** (`TYPE_GYROSCOPE` Y-axis), **Shake** (`TYPE_LINEAR_ACCELERATION` / high-pass accelerometer), and **Double Back Tap** (`TYPE_ACCELEROMETER` Z-axis + gyro stillness gate).
-   - **Haptics:** Full-amplitude (`255`) double-thump waveform (`VibrationAttributes.USAGE_NOTIFICATION`).
-   - **Battery Guard:** Unregisters sensors on `ACTION_SCREEN_OFF` when `gestureOnlyScreenOn == true`.
+4. **Volume Key Mapping (`key/KeyMappingDetector.kt`, `key/KeyMappingCoordinator.kt`, `service/CorvynKeyAccessibilityService.kt`, `ui/screens/KeyMappingScreen.kt`):**
+   - Replaces all removed motion/sensor gestures with deterministic hardware volume key combinations (**Simultaneous Vol Up + Vol Down**, **Double-Press Vol Up**, **Double-Press Vol Down**).
+   - Actions are strictly **Off**, **Hide Files**, or **Unhide Files** (no Toggle option).
+   - Global system-wide detection via `CorvynKeyAccessibilityService` (`flagRequestFilterKeyEvents`) with an in-app `MainActivity.dispatchKeyEvent` fallback, optional unlock prompt, and double-thump haptic confirmation.
 5. **Security, Disguise, Recents & No-Dial Hidden Access (`security/SecurityManager.kt`, `util/LauncherIconController.kt`, `ui/MainActivity.kt`):**
    - PBKDF2-HMAC-SHA256 (`50,000` iterations on `Dispatchers.Default`, fast cached `hasPassword` lookup so cold start avoids synchronous `MasterKey` init).
-   - `MainActivity` re-arms Disguise/Lock in `onUserLeaveHint()` (before Recents snapshot), `onStop()`, and `onCreate`/`onNewIntent` whenever `FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY` is present; clears stale `suppressNextLock` on `onResume()`.
-   - `SecurityAuthForQSActivity` uses `FLAG_SECURE` and transient credential verification (never leaves `MainActivity`'s vault unlocked).
+   - No `disableSecurityWhenUnhidden` bypass: Calendar Disguise and App Lock Password are **always** enforced when enabled, regardless of hidden state.
+   - `MainActivity` re-arms Disguise/Lock in `onUserLeaveHint()`, `onStop()`, `onNewIntent()` (every Quick Tile / Widget / Launcher / Recents entry), `onCreate()`, and `AutoHideScheduler` (`ACTION_SCREEN_OFF`); transitions into `DISGUISE`/`LOCK` snap instantly (`EnterTransition.None togetherWith ExitTransition.None`); `SecurityAuthForQSActivity` runs in an isolated `taskAffinity=""` with `FLAG_SECURE`; `suppressNextLock` has a 15-second TTL and clears on `onResume()`/`onScreenOff()`.
    - `LauncherIconController` keeps `.launcher.calendar` active when both `Calendar Disguise` and `Hide launcher icon` are enabled on Android 10+ so Android OS never synthesizes a `"Corvyn"` `AppDetailsActivity` fallback; `QS_TILE_PREFERENCES` includes `CATEGORY_DEFAULT` so tile long-press resolves directly to `MainActivity`.
-   - Both `OpenCorvynQSTileService` and `CorvynQSTileService` dynamically mask their labels as `"Calendar"` while Calendar Disguise is active.
+   - Both `OpenCorvynQSTileService` and `CorvynQSTileService` dynamically mask their labels as `"Calendar"` and swap to `ic_qs_calendar` while Calendar Disguise is active; `MainActivity` also updates `setTaskDescription` dynamically.
    - **Calendar Disguise (`CalendarDisguiseScreen.kt`):** Exit via **long-pressing the Year number** OR **tapping the Year number 5 times**.
    - **Hidden Launcher Icon Access:** `OpenCorvynQSTileService`, long-press `CorvynQSTileService`, `StealthOpenWidget`, and backup dialer code `*#*#267896#*#*`.
 
@@ -88,71 +87,77 @@ corvyn-app/
 └── app/
     ├── build.gradle.kts
     ├── proguard-rules.pro
-    └── src/main/
-        ├── AndroidManifest.xml
-        ├── res/
-        │   ├── drawable/
-        │   │   ├── ic_calendar_background.xml
-        │   │   ├── ic_calendar_foreground.xml
-        │   │   ├── ic_launcher_background.xml   # #000000 AMOLED
-        │   │   ├── ic_launcher_foreground.xml   # Pure #FFFFFF Corvyn crest
-        │   │   ├── ic_qs_tile.xml
-        │   │   └── widget_bg.xml
-        │   ├── layout/
-        │   │   ├── stealth_open_widget.xml
-        │   │   └── toggle_widget.xml
-        │   ├── mipmap-anydpi-v26/
-        │   ├── values/ & values-night/
-        │   └── xml/
-        │       ├── data_extraction_rules.xml
-        │       ├── stealth_open_widget_info.xml
-        │       └── toggle_widget_info.xml
-        └── java/com/kio/corvyn/
-            ├── CorvynApplication.kt
-            ├── data/
-            │   ├── CorvynModels.kt
-            │   └── CorvynPrefs.kt
-            ├── gesture/
-            │   ├── GMotionCoordinator.kt
-            │   └── GMotionDetector.kt
-            ├── hider/
-            │   ├── HiderEngine.kt
-            │   └── filehider/FileHider.kt
-            ├── receivers/
-            │   ├── ActionReceiver.kt
-            │   ├── BootReceiver.kt
-            │   └── DialerReceiver.kt
-            ├── security/
-            │   └── SecurityManager.kt
-            ├── service/
-            │   ├── AutoHideScheduler.kt
-            │   ├── CorvynQSTileService.kt
-            │   ├── FolderWatchManager.kt
-            │   ├── OpenCorvynQSTileService.kt
-            │   └── QuickHideService.kt
-            ├── ui/
-            │   ├── MainActivity.kt
-            │   ├── SecurityAuthForQSActivity.kt
-            │   ├── components/
-            │   │   ├── CorvynControls.kt
-            │   │   ├── CorvynIntro.kt
-            │   │   └── NiagaraArtwork.kt
-            │   ├── screens/
-            │   │   ├── CalendarDisguiseScreen.kt
-            │   │   ├── GesturesScreen.kt
-            │   │   ├── HomeScreen.kt
-            │   │   ├── LockScreen.kt
-            │   │   ├── SetHideFilesScreen.kt
-            │   │   └── SettingsScreen.kt
-            │   └── theme/
-            │       ├── Motion.kt
-            │       └── Theme.kt
-            ├── util/
-            │   ├── LauncherIconController.kt
-            │   ├── MediaStoreHelper.kt
-            │   ├── RootShell.kt
-            │   └── StoragePathResolver.kt
-            └── widget/
-                ├── StealthOpenWidget.kt
-                └── ToggleWidget.kt
+    └── src/
+        ├── main/
+        │   ├── AndroidManifest.xml
+        │   ├── res/
+        │   │   ├── drawable/
+        │   │   │   ├── ic_calendar_background.xml
+        │   │   │   ├── ic_calendar_foreground.xml
+        │   │   │   ├── ic_launcher_background.xml   # #000000 AMOLED
+        │   │   │   ├── ic_launcher_foreground.xml   # Pure #FFFFFF Corvyn crest
+        │   │   │   ├── ic_qs_calendar.xml
+        │   │   │   ├── ic_qs_tile.xml
+        │   │   │   └── widget_bg.xml
+        │   │   ├── layout/
+        │   │   │   ├── stealth_open_widget.xml
+        │   │   │   └── toggle_widget.xml
+        │   │   ├── mipmap-anydpi-v26/
+        │   │   ├── values/ & values-night/
+        │   │   └── xml/
+        │   │       ├── data_extraction_rules.xml
+        │   │       ├── key_mapping_service.xml
+        │   │       ├── stealth_open_widget_info.xml
+        │   │       └── toggle_widget_info.xml
+        │   └── java/com/kio/corvyn/
+        │       ├── CorvynApplication.kt
+        │       ├── data/
+        │       │   ├── CorvynModels.kt
+        │       │   └── CorvynPrefs.kt
+        │       ├── hider/
+        │       │   ├── HiderEngine.kt
+        │       │   └── filehider/FileHider.kt
+        │       ├── key/
+        │       │   ├── KeyMappingCoordinator.kt
+        │       │   └── KeyMappingDetector.kt
+        │       ├── receivers/
+        │       │   ├── ActionReceiver.kt
+        │       │   ├── BootReceiver.kt
+        │       │   └── DialerReceiver.kt
+        │       ├── security/
+        │       │   └── SecurityManager.kt
+        │       ├── service/
+        │       │   ├── AutoHideScheduler.kt
+        │       │   ├── CorvynKeyAccessibilityService.kt
+        │       │   ├── CorvynQSTileService.kt
+        │       │   ├── FolderWatchManager.kt
+        │       │   ├── OpenCorvynQSTileService.kt
+        │       │   └── QuickHideService.kt
+        │       ├── ui/
+        │       │   ├── MainActivity.kt
+        │       │   ├── SecurityAuthForQSActivity.kt
+        │       │   ├── components/
+        │       │   │   ├── CorvynControls.kt
+        │       │   │   ├── CorvynIntro.kt
+        │       │   │   └── NiagaraArtwork.kt
+        │       │   ├── screens/
+        │       │   │   ├── CalendarDisguiseScreen.kt
+        │       │   │   ├── HomeScreen.kt
+        │       │   │   ├── KeyMappingScreen.kt
+        │       │   │   ├── LockScreen.kt
+        │       │   │   ├── SetHideFilesScreen.kt
+        │       │   │   └── SettingsScreen.kt
+        │       │   └── theme/
+        │       │       ├── Motion.kt
+        │       │       └── Theme.kt
+        │       ├── util/
+        │       │   ├── LauncherIconController.kt
+        │       │   ├── MediaStoreHelper.kt
+        │       │   ├── RootShell.kt
+        │       │   └── StoragePathResolver.kt
+        │       └── widget/
+        │           ├── StealthOpenWidget.kt
+        │           └── ToggleWidget.kt
+        └── test/java/com/kio/corvyn/
+            └── CorvynStressTest.kt
 ```

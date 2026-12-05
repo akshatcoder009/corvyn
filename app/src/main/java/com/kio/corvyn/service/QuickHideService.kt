@@ -24,7 +24,6 @@ import com.kio.corvyn.ui.MainActivity
  * Lightweight foreground service supporting:
  * 1. Quick Hide persistent notification while Visible (when enabled).
  * 2. Background FolderWatchManager monitoring while Hidden.
- * 3. Active G-Motion hardware gesture triggers while gestures are enabled.
  */
 class QuickHideService : Service() {
 
@@ -43,18 +42,15 @@ class QuickHideService : Service() {
             state.autoHideNewFiles &&
             state.fileHiderMode != FileHiderMode.NONE &&
             state.hideFilePaths.isNotEmpty()
-        val needsGMotion = state.hasAnyGestureEnabled
 
-        if (!needsQuickHideNotif && !needsFolderWatch && !needsGMotion) {
+        if (!needsQuickHideNotif && !needsFolderWatch) {
             app.folderWatchManager.stopAll()
-            app.gMotionCoordinator.syncSensors()
             stopSelf()
             return START_NOT_STICKY
         }
 
         startForeground(NOTIFICATION_ID, buildNotification(state, needsFolderWatch))
         app.folderWatchManager.syncWatching()
-        app.gMotionCoordinator.syncSensors()
         return START_STICKY
     }
 
@@ -70,7 +66,7 @@ class QuickHideService : Service() {
                 getString(R.string.notification_channel_name),
                 NotificationManager.IMPORTANCE_MIN
             ).apply {
-                description = "Quick Hide, G-Motion gestures, and automatic folder protection"
+                description = "Quick Hide notification and automatic folder protection"
                 setShowBadge(false)
             }
             val nm = getSystemService(NotificationManager::class.java)
@@ -79,9 +75,7 @@ class QuickHideService : Service() {
     }
 
     private fun buildNotification(state: CorvynSettingsState, watchingFolders: Boolean): Notification {
-        val openIntent = Intent(this, MainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        }
+        val openIntent = MainActivity.createStealthEntryIntent(this)
         val openPending = PendingIntent.getActivity(
             this,
             101,
@@ -107,19 +101,17 @@ class QuickHideService : Service() {
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .setContentIntent(hidePending)
                 .addAction(R.drawable.ic_qs_tile, getString(R.string.hide), hidePending)
-                .addAction(0, "Open", openPending)
+                .addAction(0, if (state.enableDisguise) "Calendar" else "Open", openPending)
                 .build()
         }
 
-        val subtitle = buildString {
-            if (watchingFolders) append("Auto-hiding new files")
-            if (watchingFolders && state.hasAnyGestureEnabled) append(" · ")
-            if (state.hasAnyGestureEnabled) append("G-Motion ready")
-        }.ifEmpty { "Vault service active" }
+        val subtitle = if (watchingFolders) "Auto-hiding new files" else "Vault service active"
+        val title = if (state.enableDisguise) getString(R.string.app_name_calendar) else "Corvyn Vault"
+        val icon = if (state.enableDisguise) R.drawable.ic_qs_calendar else R.drawable.ic_qs_tile
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_qs_tile)
-            .setContentTitle("Corvyn Vault")
+            .setSmallIcon(icon)
+            .setContentTitle(title)
             .setContentText(subtitle)
             .setOngoing(true)
             .setSilent(true)
@@ -139,17 +131,14 @@ class QuickHideService : Service() {
                 state.autoHideNewFiles &&
                 state.fileHiderMode != FileHiderMode.NONE &&
                 state.hideFilePaths.isNotEmpty()
-            val needsGMotion = state.hasAnyGestureEnabled
 
-            if (!needsQuickHideNotif && !needsFolderWatch && !needsGMotion) {
+            if (!needsQuickHideNotif && !needsFolderWatch) {
                 context.stopService(intent)
                 CorvynApplication.instance.folderWatchManager.stopAll()
-                CorvynApplication.instance.gMotionCoordinator.syncSensors()
                 return
             }
 
             CorvynApplication.instance.folderWatchManager.syncWatching()
-            CorvynApplication.instance.gMotionCoordinator.syncSensors()
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val granted = ContextCompat.checkSelfPermission(

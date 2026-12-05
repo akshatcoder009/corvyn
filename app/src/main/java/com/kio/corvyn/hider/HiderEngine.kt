@@ -194,7 +194,7 @@ class HiderEngine(
             val state = prefs.current
             AutoHideScheduler.cancelPendingAutoHide(appContext)
             QuickHideService.syncWithState(appContext, state)
-            com.kio.corvyn.CorvynApplication.instance.gMotionCoordinator.syncSensors()
+            com.kio.corvyn.CorvynApplication.instance.keyMappingCoordinator.syncConfig()
             LauncherIconController.syncLauncherIcon(appContext, state)
             CorvynQSTileService.requestRefresh(appContext)
             OpenCorvynQSTileService.requestRefresh(appContext)

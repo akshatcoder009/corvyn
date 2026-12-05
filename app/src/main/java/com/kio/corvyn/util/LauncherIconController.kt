@@ -18,8 +18,7 @@ object LauncherIconController {
     }
 
     fun syncLauncherIcon(context: Context, state: CorvynSettingsState) {
-        val securityBypassed = state.disableSecurityWhenUnhidden && !state.isHidden
-        val disguiseActive = state.enableDisguise && !securityBypassed
+        val disguiseActive = state.enableDisguise
 
         val targetMode = when {
             // On Android 10+ (Q+), disabling every MAIN/LAUNCHER alias causes the OS to

@@ -3,6 +3,7 @@ package com.kio.corvyn.service
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.drawable.Icon
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
@@ -51,17 +52,22 @@ class CorvynQSTileService : TileService() {
         val tile = qsTile ?: return
         val state = CorvynApplication.instance.prefs.current
         val activeWhenVisible = !state.invertTileColor
+        val disguiseActive = state.enableDisguise
 
         tile.state = when {
             state.isProcessing -> Tile.STATE_UNAVAILABLE
             state.isHidden -> if (activeWhenVisible) Tile.STATE_INACTIVE else Tile.STATE_ACTIVE
             else -> if (activeWhenVisible) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         }
-        tile.label = if (state.enableDisguise && !(state.disableSecurityWhenUnhidden && !state.isHidden)) {
+        tile.label = if (disguiseActive) {
             getString(R.string.app_name_calendar)
         } else {
             getString(R.string.app_name)
         }
+        tile.icon = Icon.createWithResource(
+            this,
+            if (disguiseActive) R.drawable.ic_qs_calendar else R.drawable.ic_qs_tile
+        )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             tile.subtitle = when {
                 state.isProcessing -> getString(R.string.processing)
