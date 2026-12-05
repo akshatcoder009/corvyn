@@ -43,7 +43,6 @@ data class CorvynSettingsState(
     val hasPassword: Boolean = false,
     val enableBiometricAuth: Boolean = false,
     val enableDisguise: Boolean = false,
-    val hideLauncherIcon: Boolean = false,
     val blockScreenshots: Boolean = false,
     val hideFromRecents: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.DARK,

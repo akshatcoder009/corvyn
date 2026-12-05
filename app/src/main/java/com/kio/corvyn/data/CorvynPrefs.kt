@@ -43,14 +43,16 @@ class CorvynPrefs(context: Context) {
     }
 
     private fun loadState(): CorvynSettingsState {
-        // Clean up legacy gesture/bypass keys from v1.1.0 so stale prefs never weaken stealth gates
+        // Clean up legacy keys so stale prefs never interfere
         if (prefs.contains(LEGACY_DISABLE_SECURITY_UNHIDDEN) ||
+            prefs.contains(LEGACY_HIDE_LAUNCHER_ICON) ||
             prefs.contains(LEGACY_TWIST_ACTION) ||
             prefs.contains(LEGACY_SHAKE_ACTION) ||
             prefs.contains(LEGACY_BACK_TAP_ACTION)
         ) {
             prefs.edit()
                 .remove(LEGACY_DISABLE_SECURITY_UNHIDDEN)
+                .remove(LEGACY_HIDE_LAUNCHER_ICON)
                 .remove(LEGACY_TWIST_ACTION)
                 .remove(LEGACY_SHAKE_ACTION)
                 .remove(LEGACY_BACK_TAP_ACTION)
@@ -67,14 +69,6 @@ class CorvynPrefs(context: Context) {
         val volUpId = prefs.getString(KEY_VOL_UP_DOUBLE_ACTION, KeyMappingAction.DISABLED.id)
         val volDownId = prefs.getString(KEY_VOL_DOWN_DOUBLE_ACTION, KeyMappingAction.DISABLED.id)
 
-        val hideLauncherIcon = prefs.getBoolean(KEY_HIDE_LAUNCHER_ICON, false)
-        var enableDisguise = prefs.getBoolean(KEY_ENABLE_DISGUISE, false)
-        // Mutual exclusion matching Amarok: Hide Icon and Calendar Disguise never coexist
-        if (hideLauncherIcon && enableDisguise) {
-            enableDisguise = false
-            prefs.edit().putBoolean(KEY_ENABLE_DISGUISE, false).apply()
-        }
-
         return CorvynSettingsState(
             isHidden = prefs.getBoolean(KEY_IS_HIDDEN, false),
             isProcessing = false,
@@ -90,8 +84,7 @@ class CorvynPrefs(context: Context) {
             invertTileColor = prefs.getBoolean(KEY_INVERT_TILE_COLOR, false),
             hasPassword = loadHasPasswordFast(),
             enableBiometricAuth = prefs.getBoolean(KEY_ENABLE_BIOMETRIC, false),
-            enableDisguise = enableDisguise,
-            hideLauncherIcon = hideLauncherIcon,
+            enableDisguise = prefs.getBoolean(KEY_ENABLE_DISGUISE, false),
             blockScreenshots = prefs.getBoolean(KEY_BLOCK_SCREENSHOTS, false),
             hideFromRecents = prefs.getBoolean(KEY_HIDE_FROM_RECENTS, false),
             themeMode = ThemeMode.entries.find { it.id == themeId } ?: ThemeMode.DARK,
@@ -221,29 +214,8 @@ class CorvynPrefs(context: Context) {
     }
 
     fun setEnableDisguise(enabled: Boolean) {
-        if (enabled) {
-            prefs.edit()
-                .putBoolean(KEY_ENABLE_DISGUISE, true)
-                .putBoolean(KEY_HIDE_LAUNCHER_ICON, false)
-                .apply()
-            _state.update { it.copy(enableDisguise = true, hideLauncherIcon = false) }
-        } else {
-            prefs.edit().putBoolean(KEY_ENABLE_DISGUISE, false).apply()
-            _state.update { it.copy(enableDisguise = false) }
-        }
-    }
-
-    fun setHideLauncherIcon(hidden: Boolean) {
-        if (hidden) {
-            prefs.edit()
-                .putBoolean(KEY_HIDE_LAUNCHER_ICON, true)
-                .putBoolean(KEY_ENABLE_DISGUISE, false)
-                .apply()
-            _state.update { it.copy(hideLauncherIcon = true, enableDisguise = false) }
-        } else {
-            prefs.edit().putBoolean(KEY_HIDE_LAUNCHER_ICON, false).apply()
-            _state.update { it.copy(hideLauncherIcon = false) }
-        }
+        prefs.edit().putBoolean(KEY_ENABLE_DISGUISE, enabled).apply()
+        _state.update { it.copy(enableDisguise = enabled) }
     }
 
     fun setBlockScreenshots(block: Boolean) {
@@ -316,7 +288,6 @@ class CorvynPrefs(context: Context) {
         private const val KEY_PASSWORD_SALT = "corvynPasswordSalt"
         private const val KEY_ENABLE_BIOMETRIC = "enableBiometricAuth"
         private const val KEY_ENABLE_DISGUISE = "enableDisguise"
-        private const val KEY_HIDE_LAUNCHER_ICON = "hideLauncherIcon"
         private const val KEY_BLOCK_SCREENSHOTS = "blockScreenshots"
         private const val KEY_HIDE_FROM_RECENTS = "hideFromRecents"
         private const val KEY_THEME_MODE = "darkTheme"
@@ -331,6 +302,7 @@ class CorvynPrefs(context: Context) {
 
         // Legacy keys cleaned up on upgrade
         private const val LEGACY_DISABLE_SECURITY_UNHIDDEN = "disableSecurityWhenUnhidden"
+        private const val LEGACY_HIDE_LAUNCHER_ICON = "hideLauncherIcon"
         private const val LEGACY_TWIST_ACTION = "gestureTwistAction"
         private const val LEGACY_SHAKE_ACTION = "gestureShakeAction"
         private const val LEGACY_BACK_TAP_ACTION = "gestureBackTapAction"

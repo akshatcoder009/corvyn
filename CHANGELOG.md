@@ -4,6 +4,16 @@ All notable milestones and builds for **Corvyn** (`com.kio.corvyn`) are recorded
 
 ---
 
+## [1.2.2] — 2026-12-06
+
+### Removed `Hide Launcher Icon` — Calendar Disguise Only
+- **Removed `Hide launcher icon` (`CorvynModels.kt`, `CorvynPrefs.kt`, `LauncherIconController.kt`, `SettingsScreen.kt`, `HomeScreen.kt`):**
+  - Removed the `Hide launcher icon` option and `IconMode.HIDDEN` completely so Android 10+ never synthesizes a `"Corvyn" -> App info` fallback icon in the app drawer.
+  - `LauncherIconController` now switches cleanly between `IconMode.CORVYN` (`.launcher.default`) and `IconMode.CALENDAR` (`.launcher.calendar`), and `CorvynPrefs.loadState()` automatically removes any legacy `hideLauncherIcon` preference on upgrade.
+  - Quick Settings tiles (`Open Corvyn` / `Calendar` and `Corvyn`), the 1×1 Quick Open widget, and the secret dialer code (`*#*#267896#*#*`) remain available for fast access.
+
+---
+
 ## [1.2.1] — 2026-12-06
 
 ### Amarok-Matched Icon Hide vs Calendar Disguise Mutual Exclusion & Dialer Fix

@@ -63,10 +63,10 @@ Whenever **any** code, resource, UI, or behavior change is made to Corvyn:
    - PBKDF2-HMAC-SHA256 (`50,000` iterations on `Dispatchers.Default`, fast cached `hasPassword` lookup so cold start avoids synchronous `MasterKey` init).
    - No `disableSecurityWhenUnhidden` bypass: Calendar Disguise and App Lock Password are **always** enforced when enabled, regardless of hidden state.
    - `MainActivity` re-arms Disguise/Lock in `onUserLeaveHint()`, `onStop()`, `onNewIntent()` (every Quick Tile / Widget / Launcher / Recents entry), `onCreate()`, and `AutoHideScheduler` (`ACTION_SCREEN_OFF`); transitions into `DISGUISE`/`LOCK` snap instantly (`EnterTransition.None togetherWith ExitTransition.None`); `SecurityAuthForQSActivity` runs in an isolated `taskAffinity=""` with `FLAG_SECURE`; `suppressNextLock` has a 15-second TTL and clears on `onResume()`/`onScreenOff()`.
-   - `LauncherIconController` matches Amarok's exact mutually-exclusive `IconMode` (`CORVYN`, `CALENDAR`, `HIDDEN`): `Hide launcher icon` (`HIDDEN` = both `.launcher.default` & `.launcher.calendar` disabled, accessed via dialer `*#*#267896#*#*`, Quick Tile, or widget) and `App disguise (Calendar)` (`CALENDAR` = `.launcher.calendar` enabled) cannot be active at the same time (`CorvynPrefs` & `SettingsScreen` enforce mutual exclusion). `QS_TILE_PREFERENCES` includes `CATEGORY_DEFAULT` so tile long-press resolves directly to `MainActivity`.
+   - `LauncherIconController` switches cleanly between `IconMode.CORVYN` (`.launcher.default`) and `IconMode.CALENDAR` (`.launcher.calendar`), keeping an active `MAIN/LAUNCHER` alias at all times so Android 10+ never synthesizes a `"Corvyn"` `AppDetailsActivity` fallback; `QS_TILE_PREFERENCES` includes `CATEGORY_DEFAULT` so tile long-press resolves directly to `MainActivity`.
    - Both `OpenCorvynQSTileService` and `CorvynQSTileService` dynamically mask their labels as `"Calendar"` and swap to `ic_qs_calendar` while Calendar Disguise is active; `MainActivity` also updates `setTaskDescription` dynamically.
    - **Calendar Disguise (`CalendarDisguiseScreen.kt`):** Exit via **long-pressing the Year number** OR **tapping the Year number 5 times**.
-   - **Hidden Launcher Icon Access:** `OpenCorvynQSTileService`, long-press `CorvynQSTileService`, `StealthOpenWidget`, and backup dialer code `*#*#267896#*#*`.
+   - **Quick Access:** `OpenCorvynQSTileService`, long-press `CorvynQSTileService`, `StealthOpenWidget`, and backup dialer code `*#*#267896#*#*`.
 
 ---
 

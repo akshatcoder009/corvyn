@@ -386,10 +386,7 @@ fun HomeScreen(
                         NiagaraActionRow(
                             icon = Icons.Rounded.Settings,
                             title = "Settings",
-                            trailingMeta = buildString {
-                                if (state.hideLauncherIcon) append("Icon hidden")
-                                else if (state.enableDisguise) append("Disguised")
-                            }.ifEmpty { null },
+                            trailingMeta = if (state.enableDisguise) "Disguised" else null,
                             cascadeClockProvider = { ladderClock.value },
                             cascadeStartMs = 370f,
                             animateEntrance = shouldAnimateEntrance,

@@ -155,7 +155,6 @@ fun SettingsScreen(
     var showPasswordDialog by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
     var showForceUnhideDialog by remember { mutableStateOf(false) }
-    var showHideIconDialog by remember { mutableStateOf(false) }
     var showDisguiseInfoDialog by remember { mutableStateOf(false) }
     var showDebugDialog by remember { mutableStateOf(false) }
     var showChmodWarningDialog by remember { mutableStateOf(false) }
@@ -383,18 +382,8 @@ fun SettingsScreen(
                     SettingsSwitchRow(
                         icon = Icons.Rounded.CalendarMonth,
                         title = "App disguise (Calendar)",
-                        subtitle = if (state.hideLauncherIcon) {
-                            "Unavailable while launcher icon is hidden. Turn off Hide icon first."
-                        } else {
-                            "Disguise Corvyn as Calendar. Long-press Year (or tap 5×) to enter."
-                        },
+                        subtitle = "Disguise launcher icon and launch screen as Calendar. Long-press Year (or tap 5×) to enter.",
                         checked = state.enableDisguise,
-                        enabled = !state.hideLauncherIcon,
-                        onDisabledClick = {
-                            scope.launch {
-                                snackbarHostState.showSnackbar("Turn off Hide launcher icon first to use Calendar disguise.")
-                            }
-                        },
                         onCheckedChange = { enabled ->
                             if (enabled) {
                                 showDisguiseInfoDialog = true
@@ -405,35 +394,10 @@ fun SettingsScreen(
                             }
                         }
                     )
-                    SettingsSwitchRow(
-                        icon = Icons.Rounded.VisibilityOff,
-                        title = "Hide launcher icon",
-                        subtitle = if (state.enableDisguise) {
-                            "Unavailable while App disguise is active. Turn off App disguise first."
-                        } else {
-                            "Hide Corvyn from launcher. Dial *#*#267896#*#* (corvyn) or use Quick Tile to open."
-                        },
-                        checked = state.hideLauncherIcon,
-                        enabled = !state.enableDisguise,
-                        onDisabledClick = {
-                            scope.launch {
-                                snackbarHostState.showSnackbar("Turn off App disguise first to hide the launcher icon.")
-                            }
-                        },
-                        onCheckedChange = { checked ->
-                            if (checked) {
-                                showHideIconDialog = true
-                            } else {
-                                prefs.setHideLauncherIcon(false)
-                                LauncherIconController.syncLauncherIcon(context, prefs.current)
-                                onSyncSurfaces()
-                            }
-                        }
-                    )
                     SettingsNavRow(
                         icon = Icons.Rounded.DashboardCustomize,
                         title = if (state.enableDisguise) "Add \"Calendar\" Quick Tile" else "Add \"Open Corvyn\" Quick Tile",
-                        subtitle = "1-tap access from notification shade even when launcher icon is hidden.",
+                        subtitle = "1-tap access from notification shade.",
                         onClick = { requestAddOpenCorvynTile() }
                     )
                     SettingsSwitchRow(
@@ -809,71 +773,12 @@ fun SettingsScreen(
         )
     }
 
-    if (showHideIconDialog) {
-        var countdown by remember { mutableIntStateOf(5) }
-        LaunchedEffect(Unit) {
-            while (countdown > 0) {
-                delay(1000)
-                countdown--
-            }
-        }
-        AlertDialog(
-            onDismissRequest = { showHideIconDialog = false },
-            title = { Text("Hide Corvyn icon?") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        "This hides Corvyn from your launcher and disables Calendar disguise so they never conflict.\n\n" +
-                            "To open Corvyn anytime:\n" +
-                            "• Dial *#*#267896#*#* (267896 spells \"corvyn\" on T9 keypad)\n" +
-                            "• Tap \"Open Corvyn\" or long-press \"Corvyn\" in Quick Settings\n" +
-                            "• Or place the 1×1 \"Corvyn Quick Open\" widget"
-                    )
-                    TextButton(
-                        onClick = {
-                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            cm?.setPrimaryClip(ClipData.newPlainText("Corvyn Dial Code", "*#*#267896#*#*"))
-                            scope.launch { snackbarHostState.showSnackbar("Copied *#*#267896#*#*") }
-                        }
-                    ) {
-                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Copy *#*#267896#*#*")
-                    }
-                }
-            },
-            confirmButton = {
-                Row {
-                    TextButton(
-                        onClick = { requestAddOpenCorvynTile() }
-                    ) {
-                        Text("Add Quick Tile")
-                    }
-                    TextButton(
-                        enabled = countdown == 0,
-                        onClick = {
-                            prefs.setHideLauncherIcon(true)
-                            LauncherIconController.syncLauncherIcon(context, prefs.current)
-                            onSyncSurfaces()
-                            showHideIconDialog = false
-                        }
-                    ) {
-                        Text(if (countdown > 0) "Hide (${countdown}s)" else "Hide icon")
-                    }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showHideIconDialog = false }) { Text("Cancel") }
-            }
-        )
-    }
-
     if (showDisguiseInfoDialog) {
         AlertDialog(
             onDismissRequest = { showDisguiseInfoDialog = false },
             title = { Text("Enable Calendar disguise?") },
             text = {
-                Text("Corvyn's launcher icon and entry screen will appear as a Calendar app (and Hide launcher icon stays off so they never conflict).\n\nTo enter Corvyn anytime: long-press the Year number (e.g. 2026) at the top-left of the Calendar, or tap it 5 times.")
+                Text("Corvyn's launcher icon and entry screen will appear as a Calendar app.\n\nTo enter Corvyn anytime: long-press the Year number (e.g. 2026) at the top-left of the Calendar, or tap it 5 times.")
             },
             confirmButton = {
                 TextButton(
@@ -967,7 +872,7 @@ fun SettingsScreen(
                 appendLine("Auto-hide new files: ${state.autoHideNewFiles}")
                 appendLine("Hidden folders count: ${state.hideFilePaths.size}")
                 appendLine("App lock: ${state.hasPassword} | Disguise: ${state.enableDisguise}")
-                appendLine("Launcher icon hidden: ${state.hideLauncherIcon} | Recents hidden: ${state.hideFromRecents}")
+                appendLine("Recents hidden: ${state.hideFromRecents} | Screenshots blocked: ${state.blockScreenshots}")
                 appendLine("Active key shortcuts: ${state.activeKeyMappingCount}")
             }
         }

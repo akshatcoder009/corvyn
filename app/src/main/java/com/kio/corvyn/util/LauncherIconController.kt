@@ -6,11 +6,9 @@ import android.content.pm.PackageManager
 import com.kio.corvyn.data.CorvynSettingsState
 
 /**
- * Controls launcher icon visibility and Calendar disguise using the exact
- * mutually-exclusive activity-alias pattern from Amarok:
- * - CORVYN:   .launcher.default = ENABLED,  .launcher.calendar = DISABLED
- * - CALENDAR: .launcher.default = DISABLED, .launcher.calendar = ENABLED
- * - HIDDEN:   .launcher.default = DISABLED, .launcher.calendar = DISABLED
+ * Switches cleanly between the default Corvyn launcher entry and Calendar disguise.
+ * Keeping an active MAIN/LAUNCHER alias guarantees Android 10+ never synthesizes
+ * a fallback "Corvyn -> App info" placeholder icon in the app drawer.
  */
 object LauncherIconController {
 
@@ -19,16 +17,11 @@ object LauncherIconController {
 
     enum class IconMode {
         CORVYN,
-        CALENDAR,
-        HIDDEN
+        CALENDAR
     }
 
     fun syncLauncherIcon(context: Context, state: CorvynSettingsState) {
-        val targetMode = when {
-            state.hideLauncherIcon -> IconMode.HIDDEN
-            state.enableDisguise -> IconMode.CALENDAR
-            else -> IconMode.CORVYN
-        }
+        val targetMode = if (state.enableDisguise) IconMode.CALENDAR else IconMode.CORVYN
         applyMode(context, targetMode)
     }
 
@@ -41,7 +34,6 @@ object LauncherIconController {
         val (defaultState, calendarState) = when (mode) {
             IconMode.CORVYN -> PackageManager.COMPONENT_ENABLED_STATE_ENABLED to PackageManager.COMPONENT_ENABLED_STATE_DISABLED
             IconMode.CALENDAR -> PackageManager.COMPONENT_ENABLED_STATE_DISABLED to PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-            IconMode.HIDDEN -> PackageManager.COMPONENT_ENABLED_STATE_DISABLED to PackageManager.COMPONENT_ENABLED_STATE_DISABLED
         }
 
         runCatching {
